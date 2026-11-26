@@ -1,5 +1,6 @@
 import { UNCATEGORIZED } from '../constants/categories'
 import { isForeignCurrency, dateLocale } from '../regions'
+import { isCardPaymentText } from './TransferDetector'
 
 export const monthBounds = (year, month) => ({
   start: new Date(year, month, 1).getTime(),
@@ -101,12 +102,17 @@ export const dailySpend = (txs, now = Date.now(), days = 7) => {
   return out
 }
 
-/** Current balance = balance at last reconciliation + money movements since. */
+/**
+ * Current balance = balance at last reconciliation + money movements since.
+ * A cash withdrawal is one row: it leaves `account_id` and arrives in `to_account_id`. The arrival
+ * counts only while the row is a transfer, so a row turned back into spending is not also cash.
+ */
 export const accountBalance = (account, txs) => {
   let bal = account.balance || 0
   for (const t of live(txs)) {
-    if (t.account_id !== account.id || t.timestamp <= account.last_reconciled_at || isForeignCurrency(t)) continue
-    bal += t.type === 'DEBIT' ? -t.amount : t.amount
+    if (t.timestamp <= account.last_reconciled_at || isForeignCurrency(t)) continue
+    if (t.account_id === account.id) bal += t.type === 'DEBIT' ? -t.amount : t.amount
+    if (t.to_account_id === account.id && isTransfer(t)) bal += t.type === 'DEBIT' ? t.amount : -t.amount
   }
   return bal
 }
@@ -125,7 +131,7 @@ export const cardSpend = (card, txs, now = Date.now()) => {
   let spend = 0
   for (const t of live(txs)) {
     if (t.card_id !== card.id || t.timestamp < from || isForeignCurrency(t)) continue
-    if (t.type === 'DEBIT') spend += t.amount
+    if (t.type === 'DEBIT') spend += isCardPaymentText(t.raw_text) ? 0 : t.amount
     else if (t.type === 'REFUND') spend -= t.amount
   }
   return Math.max(spend, 0)

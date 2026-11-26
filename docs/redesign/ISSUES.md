@@ -1,0 +1,56 @@
+# Bugs and critical issues (append only; to close one, append "I-n fixed by <task>")
+
+Severity: Critical (privacy, data loss, wrong money) / Major / Minor.
+New entries use `I-<task>-<n>` so parallel agents never collide.
+
+| ID | Severity | Issue | Found by | Planned fix |
+|---|---|---|---|---|
+| I-1 | Critical | Voice input does not require on-device recognition, so audio may leave the phone (`VoiceService.js`) | Lead | T2 (F1) |
+| I-2 | Critical | Backup stores receipt file paths but not the photos | Lead | T2 (F2) |
+| I-3 | Critical | ATM withdrawals count as spending; logging the cash purchase counts it again | Lead | T3 (N6) |
+| I-4 | Critical | Two different SMS for one payment can both be saved (only exact message and manual/voice matches are merged) | Lead | T3 (N7) |
+| I-5 | Major | Bank balance in SMS is discarded; app balances can drift | Lead | T3 (N8) |
+| I-6 | Major | Net worth subtracts only the current cycle's card spend | Lead | T3 (N9) |
+| I-7 | Major | Main release manifest requests INTERNET; no web requests were found in app screens or logic | Lead | T2 report, owner decides |
+| I-8 | Major | Local release build is signed with the debug key (`android/app/build.gradle`) | Lead | Before launch, owner |
+| I-9 | Major | No `accessibilityLabel` found anywhere in `src/` | Lead | T10 |
+| I-10 | Minor | Tests finish with a "worker failed to exit gracefully" warning | Lead | T11 |
+| I-T2-1 | Minor | Voice is now unavailable below Android 13, on iOS, and until the on-device speech model for the region language is installed; there is no in-app way to install it | T2 | Lead/owner (D-T2-1, D-T2-2) |
+| I-T2-2 | Minor | expo-background-task requires NetworkType.CONNECTED, so the background job does not run while the phone is offline, although the app needs no network | T2 | Lead |
+| I-T2-3 | Major | restoreBackupObject resets the database before inserting rows; a failure during insert would leave data lost or partial (only row ids are validated first) | T2 | T2 (F2) |
+| I-T2-4 | Minor | "Delete everything" (wipeAllData) clears the database but leaves receipt photo files on the phone | T2 | Lead |
+| I-T2-5 | Minor | I-T2-3 and I-2 fixed by T2; backup speed with many photos on a phone is not measured and there is no progress indicator | T2 | Device test |
+| I-L-1 | Minor | Old (v1) backup restore does not cap the iteration count read from the file, so a crafted file could hang the app | Lead review of T2 | T9 |
+| I-L-2 | Major | "Delete all data" leaves receipt photos on the phone (same as I-T2-4) | T2 | Assigned to T9 |
+
+- (T1, 2026-11-26, minor) Copy still names old tabs: "Accounts tab" (Dashboard, Plan), "Home tab" (MerchantRules, Settings), "Plan tab" (WidgetSync.js). Activity screen header still says "Ledger". Fix when those screens are rewritten (T5-T9; WidgetSync needs an owner).
+- (T1, 2026-11-26, minor) There is no UI yet to change the theme: T9 should add a Settings row calling `useTheme().setPreference('system'|'light'|'dark')`.
+- (T1, 2026-11-26, minor) Native splash follows the phone's theme, not the in-app choice, on a cold start until JS applies it.
+| I-T4-1 | Minor | SubscriptionDetector.addCycle uses setMonth, so a bill on the 31st moves to early next month (31 Jan becomes 3 Mar) and drifts | T4 | Lead |
+| I-T4-2 | Major | When the salary is late, resolveMonthPeriod ends the pay cycle tomorrow, so safe-to-spend today equals all the money left and later bills are not reserved; screens must show flags.salaryLate | T4 | Lead decides; T5 shows the note |
+I-T4-2 fixed by T4 (7-day rolling horizon in safeToSpend; resolveMonthPeriod itself is unchanged, so other screens still see the cycle ending tomorrow).
+I-T4-1 assessment (T4): affects only monthly bills dated 29-31 (and yearly 29 Feb). addCycle feeds rollForward (daily job, stored next date), detectSubscriptions and upcomingBills, so after one roll 31 Jan stays on 3 Mar: reminders and Coming up are late, February is skipped, and safe-to-spend may not reserve that February charge. Payment matching still works near the true date (10 days early window). T4 cannot repair an already drifted stored date. Suggested fix: clamp to month end and keep the original billing day; keeping it needs a data change. Not changed.
+| I-T3-1 | Major | Current Dashboard and Accounts load only rows with account_id/card_id, so a cash pocket filled from an unknown bank shows too little until they use observeBalanceMovements(); Accounts net worth still uses cycle card spend until it uses netWorth() | T3 | T5, T7 |
+| I-T3-2 | Major | TransferDetector's older pattern "card ... payment/bill/dues" also matches wording such as "Debit Card payment of ..." or a bill footer, hiding a real purchase from spend (not changed by T3) | T3 | Lead |
+| I-T3-3 | Minor | A reversal message containing "failed" (failed ATM or UPI payment, money returned) is rejected by the parser, so the money is not credited back; it appears under skipped messages | T3 | Lead |
+| I-T3-4 | Minor | Live and inbox timestamps differ for one SMS, which could save it twice (before T3); now hidden when within 2 minutes (flagged up to 10). A later inbox date (phone offline) can still save it twice; not device-verified | T3 | Device test |
+I-3 fixed by T3
+I-4 fixed by T3
+I-5 fixed by T3 (logic; screen pending T7)
+I-6 fixed by T3 (logic; Accounts screen pending T7)
+| I-T5-1 | Minor | TransactionForm, TransactionDetail and the delete flow opened from Today stay in the legacy dark style (wrapped in LegacyTheme) until T8; status bar icon style inside the Sort modal needs a device check | T5 | T8 / device test |
+| I-T7-1 | Minor | settlePerson has no undo in data/splits.js, so Settle offers confirmation only | T7 | Lead |
+| I-T7-2 | Minor | owedByPerson, detectSalary, averageSurplus and detectSubscriptions do not filter other currencies themselves; any caller other than Money must filter | T7 | Lead |
+I-T3-1 (Accounts part) fixed by T7; I-5 and I-6 screens done by T7 (not device-verified)
+| I-T6-1 | Minor | The shared Sheet (ui.js) always slides, even with reduce motion on (the filter sheet uses it). TransactionDetail and CategoryPicker stay dark in Light mode (LegacyTheme) | T6 | T8, T10 |
+| I-T6-2 | Minor | Today's "All charts and reports" row lands on Insights, one tap short of All charts. The Activity header "Ledger" copy note from T1 is fixed | T6 | Lead |
+| I-T9-1 | Major | "Delete all data" does not clear the skipped-message log (AsyncStorage outspend:skipped:v1), which holds SMS text. SkippedLog.clearSkipped exists but is not called. Outside I-L-2 (files only); not changed. Home-screen widget contents after a wipe were not checked | T9 | Lead |
+I-L-1 and I-L-2 (also I-T2-4) fixed by T9 (not device-verified); the Sheet half of I-T6-1 fixed by T9
+| I-T8-1 | Major | AccountForms.js and PlanForms.js fill amount fields with String(number); where the decimal mark is a comma, saving 12.5 unchanged reads as 125. Use amountToInput (services/EntryInput.js) | T8 | Lead / T9 |
+| I-T8-2 | Minor | SkippedMessages does not pass the entry's currency to the form or the save, so a foreign message added by hand counts as home currency | T8 | Lead / T9 |
+| I-T8-3 | Minor | Editing a split payment's amount does not re-check its splits or my_share (older behaviour) | T8 | Lead |
+| I-T12-1 | Major | "Delete all data" does not cancel already scheduled subscription reminders (NotificationService only cancels one at a time), so a reminder naming a deleted subscription may still appear. Seen by code search; not changed (outside T12) | T12 | Lead |
+| I-T12-2 | Minor | TransferDetector "thank you for (your) payment" can also match a shop's receipt and hide that purchase. Not changed (not part of I-T3-2) | T12 | Lead |
+I-8 fixed by R1 setup (release key outside the project; signature to be verified on the built APK)
+I-T12-1 fixed by T10 (cancelAllReminders after the wipe; not device-verified)
+I-9 resolved: T10 static scan of Pressable/Touchable/Switch/TextInput found only Story.js's card, deliberately accessible={false} beside a Next button. TalkBack not tested.

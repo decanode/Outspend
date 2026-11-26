@@ -69,6 +69,15 @@ const cancelById = async (id) => {
   try { await Notifications.cancelScheduledNotificationAsync(id) } catch { /* already gone */ }
 }
 
+/** For "Delete all data": drop everything still scheduled. Never throws, so it cannot stop the wipe. */
+export const cancelAllReminders = async () => {
+  try {
+    await Notifications.cancelAllScheduledNotificationsAsync()
+  } catch (e) {
+    console.error('Could not cancel scheduled notifications', e)
+  }
+}
+
 /** (Re)schedule the 3-day renewal reminder for one subscription. Safe to call repeatedly. */
 export const scheduleSubscriptionReminder = async (sub) => {
   await cancelById(sub.notification_id)

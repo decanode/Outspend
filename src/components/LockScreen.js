@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { View, Text, StyleSheet } from 'react-native'
+import { View, Text } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { COLORS } from '../theme/designSystem'
+import { makeStyles, useTheme } from '../theme/ThemeContext'
 import { Button } from './ui'
 import { authenticate } from '../services/AppLock'
 
 /** Shown while the app is locked. The system prompt does the checking (fingerprint, face, or the phone's PIN/pattern). */
 export default function LockScreen({ onUnlock }) {
+  const styles = useStyles()
+  const { colors } = useTheme()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -29,19 +31,19 @@ export default function LockScreen({ onUnlock }) {
 
   return (
     <View style={styles.container}>
-      <Ionicons name="lock-closed" size={44} color={COLORS.emerald} />
-      <Text style={styles.title}>Outspend is locked</Text>
+      <Ionicons name="lock-closed-outline" size={44} color={colors.primary} />
+      <Text style={styles.title} accessibilityRole="header">Outspend is locked</Text>
       <Text style={styles.sub}>Use your fingerprint, face, or your phone&apos;s screen lock.</Text>
-      {message ? <Text style={styles.message}>{message}</Text> : null}
+      {message ? <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text> : null}
       <Button title="Unlock" onPress={unlock} disabled={busy} style={styles.button} />
     </View>
   )
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  title: { color: COLORS.textPrimary, fontSize: 22, fontWeight: '700', marginTop: 16 },
-  sub: { color: COLORS.textSecondary, textAlign: 'center', marginTop: 8, marginBottom: 24 },
-  message: { color: COLORS.coral, marginBottom: 16 },
-  button: { width: 200 },
-})
+const useStyles = makeStyles(({ colors, spacing, type }) => ({
+  container: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.xxxl },
+  title: { ...type.heading, color: colors.ink, marginTop: spacing.lg, textAlign: 'center' },
+  sub: { ...type.bodyLarge, color: colors.mute, textAlign: 'center', marginTop: spacing.sm, marginBottom: spacing.xxl },
+  message: { ...type.bodyBold, color: colors.alert, textAlign: 'center', marginBottom: spacing.lg },
+  button: { minWidth: 200 },
+}))

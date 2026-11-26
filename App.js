@@ -1,17 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { View, ActivityIndicator, AppState } from 'react-native'
-import { NavigationContainer, DarkTheme } from '@react-navigation/native'
+import { View, Text, TouchableOpacity, ActivityIndicator, AppState } from 'react-native'
+import { NavigationContainer, DarkTheme, DefaultTheme, useFocusEffect } from '@react-navigation/native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { StatusBar } from 'expo-status-bar'
 import { Ionicons } from '@expo/vector-icons'
-import { COLORS } from './src/theme/designSystem'
+import { ThemeProvider, useTheme, makeStyles } from './src/theme/ThemeContext'
+import useAppFonts from './src/theme/useAppFonts'
+import TransactionForm from './src/components/TransactionForm'
+import { saveNewEntry } from './src/data/entries'
 
-import Dashboard from './src/screens/Dashboard'
+import Today from './src/screens/Today'
 import Ledger from './src/screens/Ledger'
-import Analytics from './src/screens/Analytics'
-import Accounts from './src/screens/Accounts'
+import { uniqueToken } from './src/utils/format'
+import Money from './src/screens/Money'
 import Settings from './src/screens/Settings'
-import Plan from './src/screens/Plan'
 import LockScreen from './src/components/LockScreen'
 import useCaptureLink from './src/components/useCaptureLink'
 import Paywall from './src/screens/Paywall'
@@ -33,22 +37,114 @@ import { afterChange } from './src/services/PostChange'
 
 const Tab = createBottomTabNavigator()
 
-const TAB_ICONS = {
-  Home: ['home', 'home-outline'],
-  Ledger: ['list', 'list-outline'],
-  Analytics: ['pie-chart', 'pie-chart-outline'],
-  Plan: ['flag', 'flag-outline'],
-  Accounts: ['wallet', 'wallet-outline'],
-  Settings: ['settings', 'settings-outline'],
+// The three tabs in the bar. Analytics and Settings are also routes, opened from Today.
+// "Ledger" keeps its old route name so existing navigate('Ledger', ...) links keep working.
+const BAR_TABS = {
+  Today: { label: 'Today', icon: 'home-outline' },
+  Ledger: { label: 'Activity', icon: 'list-outline' },
+  Money: { label: 'Money', icon: 'wallet-outline' },
 }
 
-const navTheme = { ...DarkTheme, colors: { ...DarkTheme.colors, background: COLORS.background, card: COLORS.background, border: COLORS.cardBorder } }
+const AppTabBar = ({ state, navigation, onAdd }) => {
+  const styles = useStyles()
+  const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
+  return (
+    <View style={[styles.bar, { paddingBottom: insets.bottom }]}>
+      {state.routes.map((route, index) => {
+        const tab = BAR_TABS[route.name]
+        if (!tab) return null
+        const focused = state.index === index
+        const press = () => {
+          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
+          if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params)
+        }
+        return (
+          <TouchableOpacity key={route.key} style={styles.tab} onPress={press} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={tab.label}>
+            <View style={[styles.pill, focused && styles.pillActive]}>
+              <Ionicons name={tab.icon} size={20} color={focused ? colors.primary : colors.mute} />
+            </View>
+            <Text style={[styles.tabLabel, focused && styles.tabLabelActive]} numberOfLines={1}>{tab.label}</Text>
+          </TouchableOpacity>
+        )
+      })}
+      <TouchableOpacity style={styles.add} onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add payment">
+        <Ionicons name="add" size={32} color={colors.onPrimary} />
+      </TouchableOpacity>
+    </View>
+  )
+}
 
-const Splash = () => (
-  <View style={{ flex: 1, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' }}>
-    <ActivityIndicator size="large" color={COLORS.emerald} />
-  </View>
-)
+// Analytics now lives in the Activity tab: this route only forwards links to Insights.
+const AnalyticsLink = ({ navigation }) => {
+  useFocusEffect(useCallback(() => {
+    navigation.navigate('Ledger', { view: 'insights', token: uniqueToken() })
+  }, [navigation]))
+  return null
+}
+
+const MainTabs = ({ navigationKey }) => {
+  const { colors, isDark } = useTheme()
+  const [adding, setAdding] = useState(false)
+
+  const navTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme
+    return { ...base, colors: { ...base.colors, primary: colors.primary, background: colors.bg, card: colors.surface, text: colors.ink, border: colors.line } }
+  }, [colors, isDark])
+
+  const saveManual = async (values, meta) => {
+    await saveNewEntry(values, { source: 'MANUAL', ...meta })
+    setAdding(false)
+    afterChange().catch(() => {})
+  }
+
+  const renderTabBar = useCallback((props) => <AppTabBar {...props} onAdd={() => setAdding(true)} />, [])
+
+  return (
+    <>
+      <NavigationContainer theme={navTheme} key={navigationKey}>
+        <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={renderTabBar}>
+          <Tab.Screen name="Today" component={Today} />
+          <Tab.Screen name="Ledger" component={Ledger} />
+          <Tab.Screen name="Money" component={Money} />
+          <Tab.Screen name="Analytics" component={AnalyticsLink} />
+          <Tab.Screen name="Settings" component={Settings} />
+        </Tab.Navigator>
+      </NavigationContainer>
+      <TransactionForm visible={adding} onClose={() => setAdding(false)} onSave={saveManual} voice cashChoices />
+    </>
+  )
+}
+
+const Splash = () => {
+  const { colors } = useTheme()
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' }}>
+      <ActivityIndicator size="large" color={colors.primary} />
+    </View>
+  )
+}
+
+const Root = ({ children }) => {
+  const { colors } = useTheme()
+  return <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>{children}</GestureHandlerRootView>
+}
+
+// Icons that suit the theme's background. HeroHeader asks for light ones while its screen is focused.
+const AppStatusBar = () => {
+  const { isDark } = useTheme()
+  return <StatusBar style={isDark ? 'light' : 'dark'} />
+}
+
+const useStyles = makeStyles(({ colors, spacing, radius, type }) => ({
+  bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
+  tab: { flex: 1, minHeight: 80, alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  pill: { width: 56, height: 32, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  pillActive: { backgroundColor: colors.soft },
+  tabLabel: { ...type.caption, color: colors.ink },
+  tabLabelActive: { fontFamily: type.bodyBold.fontFamily },
+  add: { width: 60, height: 60, marginLeft: spacing.sm, borderRadius: radius.lg, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+}))
 
 export default function App() {
   const [isReady, setIsReady] = useState(false)
@@ -57,6 +153,7 @@ export default function App() {
   const [prefsVersion, setPrefsVersion] = useState(0)
   const [pendingSalary, setPendingSalary] = useState(null) // { merchant } when the "salary arrived?" notification was tapped
   const backgroundedAt = useRef(null)
+  const fontsReady = useAppFonts()
   const [access, setAccess] = useState({ status: 'trial', trialDaysLeft: 30, hasAccess: true, enforced: false })
 
   const refreshAccess = useCallback(async () => setAccess(await getAccessState()), [])
@@ -158,8 +255,9 @@ export default function App() {
     [access, refreshAccess, restartOnboarding, bumpPrefs, pendingSalary, clearPendingSalary]
   )
 
+  const showSplash = !isReady || !fontsReady
   let content
-  if (!isReady) {
+  if (showSplash) {
     content = <Splash />
   } else if (locked) {
     content = <LockScreen onUnlock={() => setLocked(false)} />
@@ -168,35 +266,19 @@ export default function App() {
   } else if (access.enforced && !access.hasAccess) {
     content = <Paywall />
   } else {
-    content = (
-      <NavigationContainer theme={navTheme} key={prefsVersion}>
-        <Tab.Navigator
-          screenOptions={({ route }) => ({
-            headerShown: false,
-            tabBarStyle: { backgroundColor: COLORS.background, borderTopColor: COLORS.cardBorder },
-            tabBarActiveTintColor: COLORS.emerald,
-            tabBarInactiveTintColor: COLORS.textSecondary,
-            tabBarIcon: ({ focused, color, size }) => (
-              <Ionicons name={TAB_ICONS[route.name][focused ? 0 : 1]} size={size} color={color} />
-            ),
-          })}
-        >
-          <Tab.Screen name="Home" component={Dashboard} />
-          <Tab.Screen name="Ledger" component={Ledger} />
-          <Tab.Screen name="Analytics" component={Analytics} />
-          <Tab.Screen name="Plan" component={Plan} />
-          <Tab.Screen name="Accounts" component={Accounts} />
-          <Tab.Screen name="Settings" component={Settings} />
-        </Tab.Navigator>
-      </NavigationContainer>
-    )
+    content = <MainTabs navigationKey={prefsVersion} />
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.background }}>
-      <ErrorBoundary>
-        <AppContext.Provider value={ctx}>{content}</AppContext.Provider>
-      </ErrorBoundary>
-    </GestureHandlerRootView>
+    <ThemeProvider reloadKey={`${isReady}:${isOnboarded}:${prefsVersion}`}>
+      <SafeAreaProvider>
+        <Root>
+          <AppStatusBar />
+          <ErrorBoundary>
+            <AppContext.Provider value={ctx}>{content}</AppContext.Provider>
+          </ErrorBoundary>
+        </Root>
+      </SafeAreaProvider>
+    </ThemeProvider>
   )
 }

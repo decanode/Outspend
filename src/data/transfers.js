@@ -20,5 +20,12 @@ export const reconcileTransfers = async (days = 45) => {
   return ids.size
 }
 
-/** The user's call always wins over detection. */
-export const setTransferFlag = (tx, isTransfer) => updateTransaction(tx, { transfer: isTransfer ? 'USER' : 'NOT' })
+/** The user's call always wins over detection. A reversal of a cash withdrawal follows its withdrawal. */
+export const setTransferFlag = async (tx, isTransfer) => {
+  const flag = isTransfer ? 'USER' : 'NOT'
+  await updateTransaction(tx, { transfer: flag })
+  if (!tx.to_account_id || tx.type !== 'DEBIT') return
+  const reversals = await col('transactions')
+    .query(Q.where('linked_transaction_id', tx.id), Q.where('to_account_id', Q.notEq(null))).fetch()
+  for (const r of reversals) await updateTransaction(r, { transfer: flag })
+}

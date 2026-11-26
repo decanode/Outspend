@@ -2,6 +2,7 @@ import { Q } from '@nozbe/watermelondb'
 import { col, watch } from './util'
 import { database } from '../db'
 import { myShareAfterSplit } from '../services/Planning'
+import { isCashMove } from '../services/CashPocket'
 
 export const observeSplits = () => watch(col('splits').query())
 export const observeSplitsFor = (transactionId) => watch(col('splits').query(Q.where('transaction_id', transactionId)))
@@ -13,6 +14,7 @@ export const fetchSplitsFor = (transactionId) => col('splits').query(Q.where('tr
  * parts: [{ person, amount }]. Returns false when the parts do not fit inside the amount.
  */
 export const setSplits = async (tx, parts) => {
+  if (isCashMove(tx)) return false // a withdrawal is not spending; split the cash payment instead
   const existing = await fetchSplitsFor(tx.id)
   const settled = existing.filter(s => s.is_settled)
   const settledTotal = settled.reduce((s, x) => s + x.amount, 0)

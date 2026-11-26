@@ -1,107 +1,142 @@
+// The Activity tab. The route keeps the name "Ledger" so navigate('Ledger', { accountId, token })
+// links keep working.
 import React, { useMemo, useState } from 'react'
-import { View, Text, StyleSheet, SectionList, TouchableOpacity, TextInput } from 'react-native'
+import { View, Text, SectionList, ScrollView, TouchableOpacity, TextInput } from 'react-native'
+import { useIsFocused } from '@react-navigation/native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { StatusBar } from 'expo-status-bar'
+import { Ionicons } from '@expo/vector-icons'
+import { Q } from '@nozbe/watermelondb'
 import withObservables from '@nozbe/with-observables'
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable'
-import { Ionicons } from '@expo/vector-icons'
-import { COLORS, GLASS_STYLES } from '../theme/designSystem'
-import { CATEGORIES, UNCATEGORIZED } from '../constants/categories'
-import { observeLiveTransactions, createTransaction, updateTransaction } from '../data/transactions'
+import { makeStyles, useTheme } from '../theme/ThemeContext'
+import { CATEGORIES } from '../constants/categories'
+import { observeLiveTransactions, updateTransaction } from '../data/transactions'
 import { createRule } from '../data/rules'
 import { suggestPattern } from '../services/RuleEngine'
-import { formatMoney, monthBounds, isTransfer, shareOf } from '../services/Analytics'
-import { isForeignCurrency } from '../regions'
-import { DEFAULT_FILTERS, UNASSIGNED, filterTransactions, hasActiveFilters, spentIn } from '../services/LedgerFilter'
+import { formatMoney } from '../services/Analytics'
+import { DEFAULT_FILTERS, filterTransactions, hasActiveFilters, spentIn } from '../services/LedgerFilter'
+import { periodStart, accountOptions, activeFilterChips, daySections, rowKind, rowSubtitle } from '../services/ActivityView'
 import { watch, col } from '../data/util'
 import { parseTags } from '../services/Planning'
 import { afterChange } from '../services/PostChange'
-import { dayLabel, startOfDay } from '../utils/format'
-import { Dropdown, EmptyState, screenStyles } from '../components/ui'
-import TransactionForm from '../components/TransactionForm'
+import { EmptyState } from '../components/ui'
+import { SegmentedControl } from '../components/kit'
+import FilterSheet from '../components/activity/FilterSheet'
+import HiddenRepeatsSheet from '../components/activity/HiddenRepeatsSheet'
+import useNow from '../components/activity/useNow'
 import TransactionDetail from '../components/TransactionDetail'
 import CategoryPicker from '../components/CategoryPicker'
 import useDeleteWithUndo from '../components/useDeleteWithUndo'
+import Insights from './Analytics'
 
 const PAGE = 150
 
-const TYPE_OPTIONS = [
-  { value: 'ALL', label: 'All types' }, { value: 'DEBIT', label: 'Expenses' },
-  { value: 'CREDIT', label: 'Income' }, { value: 'REFUND', label: 'Refunds' },
-]
-const PERIOD_OPTIONS = [
-  { value: 'ALL', label: 'All time' }, { value: 'WEEK', label: 'This week' },
-  { value: 'MONTH', label: 'This month' }, { value: '30D', label: 'Last 30 days' },
-]
-const SHOW_OPTIONS = [
-  { value: 'ALL', label: 'Everything' }, { value: 'NO_RECEIPT', label: 'Expenses without a receipt' },
-  { value: 'HIDE_TRANSFERS', label: 'Hide transfers' }, { value: 'TRANSFERS', label: 'Only transfers' },
-]
-
-// Resolved when a chip is tapped (not during render) so the window is stable between renders.
-const periodStart = (key) => {
-  if (key === 'MONTH') { const n = new Date(); return monthBounds(n.getFullYear(), n.getMonth()).start }
-  if (key === 'WEEK') { const n = new Date(); const back = (n.getDay() + 6) % 7; return new Date(n.getFullYear(), n.getMonth(), n.getDate() - back).getTime() }
-  return key === '30D' ? Date.now() - 30 * 86400000 : 0
+const iconFor = (item) => {
+  const kind = rowKind(item)
+  if (kind === 'cash') return 'cash-outline'
+  if (kind === 'transfer') return 'swap-horizontal-outline'
+  const category = CATEGORIES.find(c => c.name === item.category)
+  return category ? `${category.icon}-outline` : 'help-outline'
 }
 
-const SwipeAction = ({ side, label, color, onPress, close }) => (
-  <TouchableOpacity
-    onPress={() => { close(); onPress() }}
-    style={[styles.action, { backgroundColor: color }, side === 'left' ? { alignItems: 'flex-start', paddingLeft: 20 } : { alignItems: 'flex-end', paddingRight: 20 }]}
-  >
-    <Text style={styles.actionText}>{label}</Text>
-  </TouchableOpacity>
-)
+const SwipeAction = ({ side, label, icon, danger, onPress, close }) => {
+  const styles = useStyles()
+  const { colors } = useTheme()
+  // Both label/fill pairs are theme colors whose contrast is tested.
+  const foreground = danger ? colors.surface : colors.onPrimary
+  return (
+    <TouchableOpacity
+      onPress={() => { close(); onPress() }}
+      accessibilityRole="button"
+      style={[styles.action, danger ? styles.actionDanger : styles.actionPrimary, side === 'left' ? styles.actionLeft : styles.actionRight]}
+    >
+      <Ionicons name={icon} size={20} color={foreground} />
+      <Text style={[styles.actionText, { color: foreground }]}>{label}</Text>
+    </TouchableOpacity>
+  )
+}
 
 // `stamp` (updated_at) re-renders the row after an edit: the model object keeps its identity.
 const Row = React.memo(function Row({ item, onOpen, onCategory, onDelete }) {
-  const credit = item.type !== 'DEBIT'
-  const transfer = isTransfer(item)
-  const split = item.my_share !== null && item.my_share !== undefined
+  const styles = useStyles()
+  const { colors } = useTheme()
+  const incoming = item.type !== 'DEBIT'
+  const transfer = rowKind(item) !== 'normal' // dimmed with the muted color, which stays readable
+  const amount = `${incoming ? '+' : '-'}${formatMoney(item.amount, item.currency)}`
+  const subtitle = rowSubtitle(item)
   return (
     <ReanimatedSwipeable
       friction={2}
       overshootLeft={false}
       overshootRight={false}
-      renderLeftActions={(_p, _t, m) => <SwipeAction side="left" label="Category" color={COLORS.blue} close={m.close} onPress={() => onCategory(item)} />}
-      renderRightActions={(_p, _t, m) => <SwipeAction side="right" label="Delete" color={COLORS.coral} close={m.close} onPress={() => onDelete(item)} />}
+      renderLeftActions={(_p, _t, m) => <SwipeAction side="left" label="Category" icon="pricetag-outline" close={m.close} onPress={() => onCategory(item)} />}
+      renderRightActions={(_p, _t, m) => <SwipeAction side="right" label="Delete" icon="trash-outline" danger close={m.close} onPress={() => onDelete(item)} />}
     >
-      <TouchableOpacity onPress={() => onOpen(item)} activeOpacity={0.8} style={[GLASS_STYLES.card, styles.card, transfer && { opacity: 0.6 }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={screenStyles.rowTitle} numberOfLines={1}>{item.merchant}</Text>
-          <Text style={screenStyles.rowSub}>
-            {transfer ? '↔ Transfer' : item.category || UNCATEGORIZED} · {item.source === 'VERIFIED_SMS' ? 'SMS ✓' : item.source}{item.receipt_path ? ' · 🧾' : ''}{split ? ` · your share ${formatMoney(item.my_share)}` : ''}
-          </Text>
-          {item.notes ? <Text style={styles.item} numberOfLines={1}>{item.notes}</Text> : null}
-          {item.tags ? <Text style={styles.tags}>{item.tags.split(',').map(t => `#${t}`).join(' ')}</Text> : null}
+      <TouchableOpacity
+        onPress={() => onOpen(item)}
+        activeOpacity={0.8}
+        style={styles.row}
+        accessibilityRole="button"
+        accessibilityLabel={[item.merchant, amount, subtitle, item.receipt_path ? 'has receipt' : null, item.notes, item.tags].filter(Boolean).join(', ')}
+        accessibilityActions={[{ name: 'activate' }, { name: 'category', label: 'Change category' }, { name: 'delete', label: 'Delete' }]}
+        onAccessibilityAction={(e) => {
+          const name = e.nativeEvent.actionName
+          if (name === 'category') onCategory(item)
+          else if (name === 'delete') onDelete(item)
+          else onOpen(item)
+        }}
+      >
+        <View style={styles.circle}>
+          <Ionicons name={iconFor(item)} size={20} color={transfer ? colors.mute : colors.primary} />
         </View>
-        <Text style={[screenStyles.amount, { color: credit ? COLORS.emerald : COLORS.coral }]}>
-          {credit ? '+' : '-'}{formatMoney(item.amount, item.currency)}
-        </Text>
+        <View style={styles.middle}>
+          <Text style={[styles.rowTitle, transfer && styles.dim]} numberOfLines={1}>{item.merchant}</Text>
+          <Text style={styles.rowSub}>{subtitle}</Text>
+          {item.receipt_path ? (
+            <View style={styles.receipt}>
+              <Ionicons name="receipt-outline" size={12} color={colors.mute} />
+              <Text style={styles.rowSub}>Receipt</Text>
+            </View>
+          ) : null}
+          {item.notes ? <Text style={styles.notes} numberOfLines={1}>{item.notes}</Text> : null}
+          {item.tags ? <Text style={styles.rowSub}>{item.tags.split(',').map(t => `#${t}`).join(' ')}</Text> : null}
+        </View>
+        <Text style={[styles.amount, incoming && styles.incoming, transfer && styles.dim]}>{amount}</Text>
       </TouchableOpacity>
     </ReanimatedSwipeable>
   )
 })
 
-const Ledger = ({ transactions, accounts, cards, route }) => {
+const Activity = ({ transactions, accounts, cards, hidden, route, navigation }) => {
+  const styles = useStyles()
+  const { colors, isDark } = useTheme()
+  const insets = useSafeAreaInsets()
+  const focused = useIsFocused()
+  const now = useNow(navigation)
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [periodKey, setPeriodKey] = useState('ALL')
-  // The Accounts tab opens this screen with { accountId, token }. A newer token wins over the
-  // dropdown until the user changes it again, so no effect is needed to sync it.
+  // The accounts screen opens this one with { accountId, token }. A newer token wins over the
+  // filter until the user changes it again, so no effect is needed to sync it.
   const params = (route && route.params) || {}
+  const token = params.token || null
   const [accountPick, setAccountPick] = useState({ token: null, value: null })
-  const account = accountPick.token === (params.token || null) && accountPick.token !== null
+  const account = accountPick.token === token && accountPick.token !== null
     ? accountPick.value
     : params.accountId || filters.account
-  const setAccount = (value) => setAccountPick({ token: params.token || null, value })
+  // A new token also picks the view: the list, unless the link asks for Insights (params.view).
+  const [viewPick, setViewPick] = useState({ token: null, value: 'list' })
+  const view = viewPick.token === token ? viewPick.value : params.view || 'list'
   const [limit, setLimit] = useState(PAGE)
-  const [adding, setAdding] = useState(false)
+  const [sheet, setSheet] = useState(null) // 'filters' | 'hidden'
   const [selected, setSelected] = useState(null)
   const [categorizing, setCategorizing] = useState(null)
   const [requestDelete, undoBar] = useDeleteWithUndo()
 
   const setFilter = (patch) => { setFilters(f => ({ ...f, ...patch })); setLimit(PAGE) }
+  const setAccount = (value) => { setAccountPick({ token, value }); setFilter({ account: value }) }
   const pickPeriod = (key) => { setPeriodKey(key); setFilter({ from: periodStart(key) }) }
-  const clearAll = () => { setFilters(DEFAULT_FILTERS); setPeriodKey('ALL'); setAccountPick({ token: params.token || null, value: null }); setLimit(PAGE) }
+  const clearAll = () => { setFilters(DEFAULT_FILTERS); setPeriodKey('ALL'); setAccountPick({ token, value: null }); setLimit(PAGE) }
 
   const effective = useMemo(() => ({ ...filters, account }), [filters, account])
 
@@ -113,36 +148,15 @@ const Ledger = ({ transactions, accounts, cards, route }) => {
 
   const filtered = useMemo(() => filterTransactions(transactions, effective), [transactions, effective])
   const spentInView = useMemo(() => spentIn(filtered), [filtered])
+  const accountChoices = useMemo(() => accountOptions(accounts, cards), [accounts, cards])
+  const sections = useMemo(() => daySections(filtered, limit, now), [filtered, limit, now])
+  const chips = activeFilterChips(effective, periodKey, accountChoices)
 
-  const accountOptions = useMemo(() => [
-    { value: null, label: 'All accounts' },
-    ...accounts.map(a => ({ value: a.id, label: a.name })),
-    ...cards.map(c => ({ value: c.id, label: `${c.name} (card)` })),
-    { value: UNASSIGNED, label: 'Not linked to an account' },
-  ], [accounts, cards])
-  const categoryOptions = useMemo(() => [
-    { value: null, label: 'All categories' },
-    ...CATEGORIES.map(c => ({ value: c.name, label: c.name })),
-    { value: UNCATEGORIZED, label: 'Uncategorised' },
-  ], [])
-  const tagOptions = useMemo(() => [{ value: null, label: 'All tags' }, ...allTags.map(t => ({ value: t, label: `#${t}` }))], [allTags])
-
-  const sections = useMemo(() => {
-    const map = new Map()
-    for (const t of filtered.slice(0, limit)) {
-      const key = startOfDay(t.timestamp)
-      if (!map.has(key)) map.set(key, { key, title: dayLabel(t.timestamp), total: 0, data: [] })
-      const s = map.get(key)
-      s.data.push(t)
-      if (!isTransfer(t) && !isForeignCurrency(t)) {
-        if (t.type === 'DEBIT') s.total += shareOf(t)
-        else if (t.type === 'REFUND') s.total -= t.amount
-      }
-    }
-    return [...map.values()]
-  }, [filtered, limit])
-
-  const filtersActive = hasActiveFilters(effective)
+  const removeChip = (key) => {
+    if (key === 'period') pickPeriod('ALL')
+    else if (key === 'account') setAccount(null)
+    else setFilter({ [key]: DEFAULT_FILTERS[key] })
+  }
 
   const chooseCategory = async (cat, applyAll) => {
     const tx = categorizing
@@ -153,55 +167,102 @@ const Ledger = ({ transactions, accounts, cards, route }) => {
   }
 
   return (
-    <View style={screenStyles.container}>
-      <Text style={screenStyles.header}>Ledger</Text>
-
-      <TextInput
-        style={styles.search}
-        placeholder="Search merchant, item, category, tag, amount"
-        placeholderTextColor={COLORS.textSecondary}
-        value={filters.query}
-        onChangeText={(v) => setFilter({ query: v })}
-      />
-      <View style={styles.dropdowns}>
-        <Dropdown label="Type" value={filters.type} options={TYPE_OPTIONS} onChange={(v) => setFilter({ type: v })} />
-        <Dropdown label="Period" value={periodKey} options={PERIOD_OPTIONS} onChange={pickPeriod} />
-        <Dropdown label="Category" value={filters.category} options={categoryOptions} onChange={(v) => setFilter({ category: v })} />
-        <Dropdown label="Account" value={account} options={accountOptions} onChange={(v) => { setAccount(v); setFilter({ account: v }) }} />
-        {allTags.length > 0 ? <Dropdown label="Tag" value={filters.tag} options={tagOptions} onChange={(v) => setFilter({ tag: v })} /> : null}
-        <Dropdown label="Show" value={filters.show} options={SHOW_OPTIONS} onChange={(v) => setFilter({ show: v })} />
+    <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
+      {focused ? <StatusBar style={isDark ? 'light' : 'dark'} /> : null}
+      <View style={styles.titleRow}>
+        <Text style={styles.title} accessibilityRole="header">Activity</Text>
+        <SegmentedControl
+          accessibilityLabel="Activity view"
+          options={[{ value: 'list', label: 'List' }, { value: 'insights', label: 'Insights' }]}
+          value={view}
+          onChange={(value) => setViewPick({ token, value })}
+          style={styles.switch}
+        />
       </View>
-      {filtersActive ? <Text style={styles.clear} onPress={clearAll}>Clear all filters</Text> : null}
 
-      <Text style={styles.summary}>
-        {filtered.length} transaction{filtered.length === 1 ? '' : 's'}{filtered.length ? ` · spent ${formatMoney(Math.max(spentInView, 0))}` : ''}
-      </Text>
-
-      <SectionList
-        sections={sections}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => <Row item={item} stamp={item.updated_at} onOpen={setSelected} onCategory={setCategorizing} onDelete={requestDelete} />}
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>{section.title}</Text>
-            <Text style={styles.sectionTotal}>{section.total > 0 ? `-${formatMoney(section.total)}` : ''}</Text>
+      {view === 'insights' ? <Insights transactions={transactions} now={now} /> : (
+        <>
+          <View style={styles.searchRow}>
+            <TextInput
+              style={styles.search}
+              placeholder="Search name, item, tag or amount"
+              placeholderTextColor={colors.mute}
+              accessibilityLabel="Search payments"
+              value={filters.query}
+              onChangeText={(v) => setFilter({ query: v })}
+            />
+            <TouchableOpacity
+              style={[styles.filterButton, chips.length > 0 && styles.filterButtonOn]}
+              onPress={() => setSheet('filters')}
+              accessibilityRole="button"
+              accessibilityLabel={chips.length ? `Filter payments, ${chips.length} active` : 'Filter payments'}
+            >
+              <Ionicons name="filter-outline" size={22} color={chips.length ? colors.onPrimary : colors.ink} />
+            </TouchableOpacity>
           </View>
-        )}
-        stickySectionHeadersEnabled={false}
-        onEndReached={() => filtered.length > limit && setLimit(limit + PAGE)}
-        onEndReachedThreshold={0.5}
-        initialNumToRender={15}
-        windowSize={7}
-        contentContainerStyle={{ paddingBottom: 100 }}
-        ListEmptyComponent={<EmptyState title="Nothing here" hint="Adjust the filters, or add a transaction with the + button." />}
+          {hasActiveFilters(effective) ? (
+            <View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chipRow}>
+                {chips.map(c => (
+                  <TouchableOpacity key={c.key} style={styles.chip} onPress={() => removeChip(c.key)} accessibilityRole="button" accessibilityLabel={`Remove filter ${c.label}`}>
+                    <Text style={styles.chipText}>{c.label}</Text>
+                    <Ionicons name="close-outline" size={18} color={colors.ink} />
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity style={styles.clear} onPress={clearAll} accessibilityRole="button" accessibilityLabel="Clear all filters">
+                  <Text style={styles.clearText}>Clear all</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          ) : null}
+
+          <SectionList
+            sections={sections}
+            keyExtractor={item => item.id}
+            renderItem={({ item }) => <Row item={item} stamp={item.updated_at} onOpen={setSelected} onCategory={setCategorizing} onDelete={requestDelete} />}
+            renderSectionHeader={({ section }) => (
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle} accessibilityRole="header">{section.title}</Text>
+                <Text style={styles.sectionTotal}>{section.total > 0 ? `-${formatMoney(section.total)}` : ''}</Text>
+              </View>
+            )}
+            ListHeaderComponent={
+              <Text style={styles.summary}>
+                {filtered.length} payment{filtered.length === 1 ? '' : 's'}{filtered.length ? `, spent ${formatMoney(Math.max(spentInView, 0))}` : ''}
+              </Text>
+            }
+            stickySectionHeadersEnabled={false}
+            onEndReached={() => filtered.length > limit && setLimit(limit + PAGE)}
+            onEndReachedThreshold={0.5}
+            initialNumToRender={15}
+            windowSize={7}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.listContent}
+            ListEmptyComponent={<EmptyState title="Nothing here" hint="Adjust the filters, or add a payment with the add button." />}
+          />
+        </>
+      )}
+
+      <FilterSheet
+        visible={sheet === 'filters'}
+        onClose={() => setSheet(null)}
+        filters={effective}
+        periodKey={periodKey}
+        accounts={accountChoices}
+        tags={allTags}
+        resultCount={filtered.length}
+        hiddenCount={hidden.length}
+        onType={(v) => setFilter({ type: v })}
+        onPeriod={pickPeriod}
+        onCategory={(v) => setFilter({ category: v })}
+        onAccount={setAccount}
+        onTag={(v) => setFilter({ tag: v })}
+        onShow={(v) => setFilter({ show: v })}
+        onClear={clearAll}
+        onShowHidden={() => setSheet('hidden')}
       />
+      {sheet === 'hidden' ? <HiddenRepeatsSheet version={hidden.length} onClose={() => setSheet(null)} /> : null}
 
-      <TouchableOpacity style={[screenStyles.fab, { bottom: 24 }]} onPress={() => setAdding(true)}>
-        <Ionicons name="add" size={28} color="#fff" />
-      </TouchableOpacity>
-
-      <TransactionForm visible={adding} onClose={() => setAdding(false)}
-        onSave={async (v) => { await createTransaction({ ...v, source: 'MANUAL' }); setAdding(false); afterChange().catch(() => {}) }} />
       {selected ? <TransactionDetail transaction={selected} onClose={() => setSelected(null)} onDelete={requestDelete} /> : null}
       <CategoryPicker visible={!!categorizing} onClose={() => setCategorizing(null)} onSelect={chooseCategory}
         current={categorizing && categorizing.category} merchant={categorizing && categorizing.merchant} />
@@ -210,26 +271,47 @@ const Ledger = ({ transactions, accounts, cards, route }) => {
   )
 }
 
-const styles = StyleSheet.create({
-  search: {
-    backgroundColor: COLORS.inputFill, borderRadius: 10, padding: 10, color: COLORS.textPrimary,
-    borderWidth: 1, borderColor: COLORS.cardBorder, marginBottom: 10,
-  },
-  dropdowns: { flexDirection: 'row', flexWrap: 'wrap' },
-  clear: { color: COLORS.coral, fontWeight: '600', marginBottom: 4 },
-  summary: { color: COLORS.textSecondary, fontSize: 12, marginTop: 6 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 8 },
-  sectionTitle: { color: COLORS.textSecondary, fontSize: 14 },
-  sectionTotal: { color: COLORS.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] },
-  card: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  tags: { color: COLORS.amber, fontSize: 11, marginTop: 3 },
-  item: { color: COLORS.textPrimary, fontSize: 12, marginTop: 3, opacity: 0.8 },
-  action: { justifyContent: 'center', width: 110, borderRadius: 16, marginBottom: 8 },
-  actionText: { color: '#fff', fontWeight: 'bold' },
-})
+const useStyles = makeStyles(({ colors, spacing, radius, type }) => ({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: spacing.xl, marginBottom: spacing.md },
+  title: { ...type.heading, color: colors.ink },
+  switch: { flexGrow: 1, maxWidth: 240 },
+  searchRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.xl },
+  search: { ...type.bodyLarge, flex: 1, minHeight: 48, borderRadius: radius.xl, backgroundColor: colors.soft, color: colors.ink, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm },
+  filterButton: { width: 48, height: 48, borderRadius: radius.xl, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
+  filterButtonOn: { backgroundColor: colors.primary },
+  chipRow: { gap: spacing.sm, paddingHorizontal: spacing.xl, paddingTop: spacing.sm, alignItems: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.soft },
+  chipText: { ...type.body, color: colors.ink },
+  clear: { minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: spacing.sm },
+  clearText: { ...type.bodyBold, color: colors.alert },
+  listContent: { paddingHorizontal: spacing.xl, paddingBottom: 100 },
+  summary: { ...type.caption, color: colors.mute, marginTop: spacing.md },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: spacing.md, paddingBottom: spacing.xs, gap: spacing.md },
+  sectionTitle: { ...type.title, fontSize: type.bodyLarge.fontSize, color: colors.ink, flex: 1 },
+  sectionTotal: { ...type.title, fontSize: type.bodyLarge.fontSize, color: colors.mute, fontVariant: ['tabular-nums'] },
+  // Opaque, so the swipe actions do not show through.
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.line },
+  circle: { width: 40, height: 40, borderRadius: radius.lg, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
+  middle: { flex: 1 },
+  rowTitle: { ...type.bodyBold, color: colors.ink },
+  rowSub: { ...type.caption, color: colors.mute, marginTop: 2 },
+  receipt: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  notes: { ...type.caption, color: colors.ink, marginTop: 2 },
+  amount: { ...type.bodyLargeBold, color: colors.ink, fontVariant: ['tabular-nums'] },
+  incoming: { color: colors.good },
+  dim: { color: colors.mute, fontFamily: type.body.fontFamily },
+  action: { justifyContent: 'center', width: 110, gap: spacing.xs },
+  actionPrimary: { backgroundColor: colors.primary },
+  actionDanger: { backgroundColor: colors.alert },
+  actionLeft: { alignItems: 'flex-start', paddingLeft: spacing.xl },
+  actionRight: { alignItems: 'flex-end', paddingRight: spacing.xl },
+  actionText: { ...type.bodyBold },
+}))
 
 export default withObservables([], () => ({
   transactions: observeLiveTransactions(),
   accounts: watch(col('accounts').query()),
   cards: watch(col('credit_cards').query()),
-}))(Ledger)
+  hidden: watch(col('transactions').query(Q.where('dup_state', 'MERGED'))),
+}))(Activity)

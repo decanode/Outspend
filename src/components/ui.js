@@ -4,46 +4,66 @@ import {
   KeyboardAvoidingView, Platform, Animated,
 } from 'react-native'
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
-import { COLORS } from '../theme/designSystem'
+import { Ionicons } from '@expo/vector-icons'
+import { palettes, type, spacing, radius } from '../theme/tokens'
+import { makeStyles, useTheme } from '../theme/ThemeContext'
+import useReduceMotion from './useReduceMotion'
 
-export const Button = ({ title, onPress, variant = 'primary', disabled, style }) => (
-  <TouchableOpacity
-    onPress={onPress}
-    disabled={disabled}
-    style={[styles.button, variant === 'primary' && styles.buttonPrimary, variant === 'danger' && styles.buttonDanger, variant === 'ghost' && styles.buttonGhost, disabled && { opacity: 0.4 }, style]}
-  >
-    <Text style={[styles.buttonText, variant === 'danger' && { color: COLORS.coral }, variant === 'ghost' && { color: COLORS.textSecondary }]}>{title}</Text>
-  </TouchableOpacity>
-)
+export const Button = ({ title, onPress, variant = 'primary', disabled, style }) => {
+  const styles = useStyles()
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      style={[styles.button, variant === 'primary' && styles.buttonPrimary, variant === 'ghost' && styles.buttonGhost, disabled && { opacity: 0.4 }, style]}
+    >
+      <Text style={[styles.buttonText, variant === 'primary' && styles.buttonTextPrimary, variant === 'danger' && styles.buttonTextDanger, variant === 'ghost' && styles.buttonTextGhost]}>{title}</Text>
+    </TouchableOpacity>
+  )
+}
 
-export const Chip = ({ label, selected, onPress, color }) => (
-  <TouchableOpacity
-    onPress={onPress}
-    style={[styles.chip, selected && { backgroundColor: (color || COLORS.emerald) + '33', borderColor: color || COLORS.emerald }]}
-  >
-    <Text style={[styles.chipText, selected && { color: COLORS.textPrimary }]}>{label}</Text>
-  </TouchableOpacity>
-)
+export const Chip = ({ label, selected, onPress, color }) => {
+  const styles = useStyles()
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
+      // A custom color (a category) tints the chip and keeps the normal text color, so any hue stays readable.
+      style={[styles.chip, selected && (color ? { backgroundColor: color + '33', borderColor: color } : styles.chipSelected)]}
+    >
+      <Text style={[styles.chipText, selected && !color && styles.chipTextSelected]}>{label}</Text>
+    </TouchableOpacity>
+  )
+}
 
 /**
- * A single-choice control that looks like a field: "Category  Food & Dining ▾". Tapping opens a
- * sheet with the options. options: [{ value, label }]
+ * A single-choice control that looks like a field. Tapping opens a sheet with the options.
+ * options: [{ value, label }]
  */
 export const Dropdown = ({ label, value, options, onChange, style }) => {
   const [open, setOpen] = useState(false)
+  const styles = useStyles()
+  const { colors } = useTheme()
   const current = options.find(o => o.value === value)
   const active = value !== options[0].value // first option is always the "no filter" choice
   return (
     <View style={[{ flexBasis: '48%', flexGrow: 1 }, style]}>
-      <TouchableOpacity style={[styles.dropdown, active && { borderColor: COLORS.emerald }]} onPress={() => setOpen(true)}>
+      <TouchableOpacity accessibilityRole="button" style={[styles.dropdown, active && { borderColor: colors.primary }]} onPress={() => setOpen(true)}>
         <Text style={styles.dropdownLabel}>{label}</Text>
-        <Text style={[styles.dropdownValue, active && { color: COLORS.emerald }]} numberOfLines={1}>{current ? current.label : '—'} ▾</Text>
+        <View style={styles.dropdownRow}>
+          <Text style={[styles.dropdownValue, active && { color: colors.primary }]} numberOfLines={1}>{current ? current.label : '—'}</Text>
+          <Ionicons name="chevron-down" size={14} color={active ? colors.primary : colors.mute} />
+        </View>
       </TouchableOpacity>
       <Sheet visible={open} onClose={() => setOpen(false)} title={label}>
         {options.map(o => (
-          <TouchableOpacity key={String(o.value)} style={styles.option} onPress={() => { setOpen(false); onChange(o.value) }}>
-            <Text style={[styles.optionText, o.value === value && { color: COLORS.emerald, fontWeight: '700' }]}>{o.label}</Text>
-            {o.value === value ? <Text style={{ color: COLORS.emerald }}>✓</Text> : null}
+          <TouchableOpacity key={String(o.value)} accessibilityRole="button" accessibilityState={{ selected: o.value === value }}
+            style={styles.option} onPress={() => { setOpen(false); onChange(o.value) }}>
+            <Text style={[styles.optionText, o.value === value && styles.optionTextSelected]}>{o.label}</Text>
+            {o.value === value ? <Ionicons name="checkmark" size={20} color={colors.primary} /> : null}
           </TouchableOpacity>
         ))}
       </Sheet>
@@ -56,6 +76,8 @@ export const Dropdown = ({ label, value, options, onChange, style }) => {
  * their existing parsing. Dates are built in local time (no UTC shifting).
  */
 export const DateField = ({ label, value, onChange, minimumDate, maximumDate, style }) => {
+  const styles = useStyles()
+  const { colors, scheme } = useTheme()
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '')
   const current = parts ? new Date(+parts[1], +parts[2] - 1, +parts[3]) : new Date()
   const pad = (n) => String(n).padStart(2, '0')
@@ -68,7 +90,7 @@ export const DateField = ({ label, value, onChange, minimumDate, maximumDate, st
           value={current}
           mode="date"
           display="compact"
-          themeVariant="dark"
+          themeVariant={scheme}
           minimumDate={minimumDate}
           maximumDate={maximumDate}
           onChange={(_event, date) => { if (date) onChange(fmt(date)) }}
@@ -89,122 +111,169 @@ export const DateField = ({ label, value, onChange, minimumDate, maximumDate, st
   return (
     <View style={style}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <TouchableOpacity style={[styles.input, styles.dateRow]} onPress={open}>
-        <Text style={{ color: COLORS.textPrimary }}>{current.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
-        <Text style={{ color: COLORS.textSecondary }}>📅</Text>
+      <TouchableOpacity accessibilityRole="button" style={[styles.input, styles.dateRow]} onPress={open}>
+        <Text style={styles.dateText}>{current.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+        <Ionicons name="calendar-outline" size={20} color={colors.mute} />
       </TouchableOpacity>
     </View>
   )
 }
 
-export const Field = ({ label, style, ...props }) => (
-  <View style={style}>
-    {label ? <Text style={styles.label}>{label}</Text> : null}
-    <TextInput style={styles.input} placeholderTextColor={COLORS.textSecondary} {...props} />
-  </View>
-)
+export const Field = ({ label, style, ...props }) => {
+  const styles = useStyles()
+  const { colors } = useTheme()
+  return (
+    <View style={style}>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
+      <TextInput style={styles.input} placeholderTextColor={colors.mute} accessibilityLabel={label} {...props} />
+    </View>
+  )
+}
 
-export const EmptyState = ({ icon, title, hint }) => (
-  <View style={styles.empty}>
-    <Text style={styles.emptyTitle}>{title}</Text>
-    {hint ? <Text style={styles.emptyHint}>{hint}</Text> : null}
-  </View>
-)
+export const EmptyState = ({ icon, title, hint }) => {
+  const styles = useStyles()
+  return (
+    <View style={styles.empty}>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      {hint ? <Text style={styles.emptyHint}>{hint}</Text> : null}
+    </View>
+  )
+}
 
-export const SectionTitle = ({ children, right }) => (
-  <View style={styles.sectionRow}>
-    <Text style={styles.sectionTitle}>{children}</Text>
-    {right}
-  </View>
-)
+export const SectionTitle = ({ children, right }) => {
+  const styles = useStyles()
+  return (
+    <View style={styles.sectionRow}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">{children}</Text>
+      {right}
+    </View>
+  )
+}
 
 /** Bottom sheet built on Modal: tap the backdrop or hardware back to dismiss. */
-export const Sheet = ({ visible, onClose, title, children }) => (
-  <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
-        {title ? <Text style={styles.sheetTitle}>{title}</Text> : null}
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>
-      </View>
-    </KeyboardAvoidingView>
-  </Modal>
-)
+export const Sheet = ({ visible, onClose, title, children }) => {
+  const styles = useStyles()
+  const reduceMotion = useReduceMotion()
+  return (
+    <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        <View style={styles.sheet}>
+          {title ? <Text style={styles.sheetTitle} accessibilityRole="header">{title}</Text> : null}
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  )
+}
 
 /** Transient message with an optional action (e.g. Undo). */
 export const Snackbar = ({ message, actionLabel, onAction, onDismiss, duration = 5000 }) => {
+  const styles = useStyles()
   const [opacity] = useState(() => new Animated.Value(0))
+  const reduceMotion = useReduceMotion()
+  // Each new message fades and rises into place. Separate from the timer, so a re-render cannot replay it.
+  useEffect(() => {
+    if (!message) return
+    if (reduceMotion) {
+      opacity.setValue(1)
+      return
+    }
+    opacity.setValue(0)
+    Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }).start()
+  }, [message, reduceMotion, opacity])
   useEffect(() => {
     if (!message) return undefined
-    Animated.timing(opacity, { toValue: 1, duration: 150, useNativeDriver: true }).start()
     const t = setTimeout(onDismiss, duration)
     return () => clearTimeout(t)
-  }, [message, duration, onDismiss, opacity])
+  }, [message, duration, onDismiss])
   if (!message) return null
+  const rise = opacity.interpolate({ inputRange: [0, 1], outputRange: [spacing.md, 0] })
   return (
-    <Animated.View style={[styles.snackbar, { opacity }]}>
+    <Animated.View style={[styles.snackbar, { opacity, transform: [{ translateY: rise }] }]} accessibilityLiveRegion="polite">
       <Text style={styles.snackText}>{message}</Text>
       {actionLabel ? (
-        <TouchableOpacity onPress={onAction}><Text style={styles.snackAction}>{actionLabel}</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" style={styles.snackButton} onPress={onAction}>
+          <Text style={styles.snackAction}>{actionLabel}</Text>
+        </TouchableOpacity>
       ) : null}
     </Animated.View>
   )
 }
 
-export const screenStyles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, padding: 16 },
-  header: { color: COLORS.textPrimary, fontSize: 24, fontWeight: 'bold', marginTop: 40, marginBottom: 16 },
-  amount: { fontSize: 16, fontWeight: 'bold', fontVariant: ['tabular-nums'] },
-  rowTitle: { color: COLORS.textPrimary, fontSize: 16, fontWeight: '500' },
-  rowSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 4 },
+const screenSheet = ({ colors }) => ({
+  container: { flex: 1, backgroundColor: colors.bg, padding: spacing.lg },
+  header: { ...type.heading, color: colors.ink, marginTop: 40, marginBottom: spacing.lg },
+  amount: { ...type.bodyLargeBold, fontVariant: ['tabular-nums'] },
+  rowTitle: { ...type.bodyLarge, color: colors.ink },
+  rowSub: { ...type.caption, color: colors.mute, marginTop: spacing.xs },
+  // Indigo in both themes: the one legacy button using it draws a white icon.
   fab: {
-    position: 'absolute', right: 24, backgroundColor: COLORS.emerald, width: 56, height: 56, borderRadius: 28,
+    position: 'absolute', right: spacing.xxl, backgroundColor: palettes.light.primary, width: 56, height: 56, borderRadius: radius.lg,
     alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.3,
     shadowOffset: { width: 0, height: 2 }, shadowRadius: 4,
   },
 })
 
-const styles = StyleSheet.create({
-  button: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', backgroundColor: 'rgba(16,185,129,0.2)' },
-  buttonPrimary: { backgroundColor: COLORS.emerald },
-  buttonDanger: { backgroundColor: 'rgba(239,71,111,0.15)' },
+/** Themed screen styles for migrated screens. */
+export const useScreenStyles = makeStyles(screenSheet)
+
+/** TRANSITION ONLY: static dark copy for screens not yet migrated. */
+export const screenStyles = StyleSheet.create(screenSheet({ colors: palettes.dark }))
+
+const useStyles = makeStyles(({ colors }) => ({
+  button: { minHeight: 48, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft },
+  buttonPrimary: { backgroundColor: colors.primary },
   buttonGhost: { backgroundColor: 'transparent' },
-  buttonText: { color: '#fff', fontWeight: '700' },
+  buttonText: { ...type.bodyLargeBold, color: colors.ink, textAlign: 'center' },
+  buttonTextPrimary: { color: colors.onPrimary },
+  buttonTextDanger: { color: colors.alert },
+  buttonTextGhost: { color: colors.mute },
   chip: {
-    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: COLORS.cardBorder,
-    backgroundColor: COLORS.cardFill, // without a backdrop the muted text vanished on the dark screen
-    marginRight: 8, marginBottom: 8,
+    minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.xl,
+    borderWidth: 1, borderColor: colors.line, backgroundColor: colors.soft, marginRight: spacing.sm, marginBottom: spacing.sm,
   },
-  chipText: { color: COLORS.textPrimary, fontSize: 13, opacity: 0.85 },
-  label: { color: COLORS.textSecondary, fontSize: 12, marginBottom: 6 },
+  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { ...type.body, color: colors.ink },
+  chipTextSelected: { fontFamily: type.bodyBold.fontFamily, color: colors.onPrimary },
+  label: { ...type.caption, color: colors.mute, marginBottom: spacing.xs },
   dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  dateText: { ...type.bodyLarge, color: colors.ink },
   dropdown: {
-    borderWidth: 1, borderColor: COLORS.cardBorder, backgroundColor: COLORS.cardFill, borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 8, marginBottom: 8, marginRight: 8,
+    minHeight: 48, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.soft, borderRadius: radius.sm,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm, marginBottom: spacing.sm, marginRight: spacing.sm,
   },
-  dropdownLabel: { color: COLORS.textSecondary, fontSize: 11 },
-  dropdownValue: { color: COLORS.textPrimary, fontSize: 14, marginTop: 2 },
-  option: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.cardBorder },
-  optionText: { color: COLORS.textPrimary, fontSize: 16 },
+  dropdownLabel: { ...type.caption, color: colors.mute },
+  dropdownRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  dropdownValue: { ...type.body, color: colors.ink, flexShrink: 1 },
+  option: {
+    minHeight: 48, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line,
+  },
+  optionText: { ...type.bodyLarge, color: colors.ink, flex: 1 },
+  optionTextSelected: { fontFamily: type.bodyLargeBold.fontFamily, color: colors.primary },
   input: {
-    backgroundColor: COLORS.inputFill, borderRadius: 8, padding: 10, color: COLORS.textPrimary,
-    borderWidth: 1, borderColor: COLORS.cardBorder,
+    ...type.bodyLarge, minHeight: 48, backgroundColor: colors.soft, borderRadius: radius.sm, padding: spacing.md, color: colors.ink,
+    borderWidth: 1, borderColor: colors.line,
   },
-  empty: { alignItems: 'center', paddingVertical: 40, paddingHorizontal: 24 },
-  emptyTitle: { color: COLORS.textPrimary, fontSize: 16, fontWeight: '600', textAlign: 'center' },
-  emptyHint: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 6 },
-  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  sectionTitle: { color: COLORS.textPrimary, fontSize: 18, fontWeight: '600' },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+  empty: { alignItems: 'center', paddingVertical: 40, paddingHorizontal: spacing.xxl },
+  emptyTitle: { ...type.bodyLargeBold, color: colors.ink, textAlign: 'center' },
+  emptyHint: { ...type.body, color: colors.mute, textAlign: 'center', marginTop: spacing.sm },
+  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
+  sectionTitle: { ...type.title, color: colors.ink },
+  backdrop: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
-    backgroundColor: COLORS.sheet, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20,
-    maxHeight: '85%', borderColor: COLORS.cardBorder, borderWidth: 1,
+    backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.xl,
+    maxHeight: '85%', borderColor: colors.line, borderWidth: 1,
   },
-  sheetTitle: { color: COLORS.textPrimary, fontSize: 18, fontWeight: '700', marginBottom: 16 },
+  sheetTitle: { ...type.title, color: colors.ink, marginBottom: spacing.lg },
   snackbar: {
-    position: 'absolute', left: 16, right: 16, bottom: 24, backgroundColor: '#1f3a52', borderRadius: 10,
-    padding: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', elevation: 6,
+    position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.xxl, minHeight: 56,
+    backgroundColor: colors.surface, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line,
+    paddingHorizontal: spacing.lg, paddingVertical: spacing.xs,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', elevation: 6,
   },
-  snackText: { color: COLORS.textPrimary, flex: 1 },
-  snackAction: { color: COLORS.emerald, fontWeight: '700', marginLeft: 16 },
-})
+  snackText: { ...type.body, color: colors.ink, flex: 1 },
+  snackButton: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center', marginLeft: spacing.lg },
+  snackAction: { ...type.bodyBold, color: colors.primary },
+}))

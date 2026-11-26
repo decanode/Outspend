@@ -104,15 +104,26 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            // The key and its passwords live outside the project and are never committed.
+            def signingFile = new File(System.getenv('OUTSPEND_SIGNING') ?: "${System.getProperty('user.home')}/keys/outspend/signing.properties")
+            if (signingFile.exists()) {
+                def signing = new Properties()
+                signingFile.withInputStream { signing.load(it) }
+                storeFile file(signing['storeFile'])
+                storePassword signing['storePassword']
+                keyAlias signing['keyAlias']
+                keyPassword signing['keyPassword']
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Without the release key, other machines fall back to the debug key. Never ship such a build.
+            signingConfig signingConfigs.release.storeFile ? signingConfigs.release : signingConfigs.debug
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds

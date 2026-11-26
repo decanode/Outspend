@@ -1,7 +1,6 @@
 // Detect money moving between your own accounts/cards, so it is not counted as spending.
 
 const TRANSFER_TEXT = [
-  /\b(?:credit\s*card|cc|card)\s*(?:bill|payment|dues?|outstanding)\b/i,
   /\bpayment\b.{0,40}\breceived\b.{0,40}\b(?:card|cc)\b/i,
   /\b(?:card|cc)\b.{0,40}\bpayment\b.{0,40}\breceived\b/i,
   /\bthank you for (?:your )?payment\b/i,
@@ -11,7 +10,41 @@ const TRANSFER_TEXT = [
   /\b(?:add(?:ed)?|load(?:ed)?|top[- ]?up)\b.{0,20}\bwallet\b/i,
 ]
 
-export const looksLikeTransfer = (text) => !!text && TRANSFER_TEXT.some(re => re.test(text))
+// A notice that a card bill was paid. "Paid to X using your credit card" is a purchase, so nothing
+// like "using" or "via" may stand between the payment word and the card.
+const CARD_PAYMENT_TEXT = [
+  /\b(?:paid|payment|pmt|auto-?pay)\b(?:(?!\b(?:using|via|with|on|from|at|by)\b)[^;]){0,50}?\b(?:towards|to|for)\s+(?:your\s+|ur\s+|the\s+)?(?:[a-z]+\s+){0,3}?(?:credit\s*card\b|cc\s+(?:bill|payment|dues?)\b)/i,
+  /\b(?:credit\s*card|cc)\s+bill\s+(?:payment|paid)\b/i,
+  /\bpayment\b.{0,40}\breceived\b.{0,40}\b(?:card|cc)\b/i,
+]
+
+const PURCHASE_TEXT = /\b(?:spent|purchased?|using|withdrawn|txn of|transaction of)\b/i
+
+export const isCardPaymentText = (text) => !!text && !PURCHASE_TEXT.test(text) && CARD_PAYMENT_TEXT.some(re => re.test(text))
+
+// Words that name a card bill. A bare "card payment" is not enough: it usually means paying a shop by card.
+const BILL_PHRASE = /\b(?:credit\s*card|cc)\s*(?:bill|payment|dues?|outstanding)\b|\bcard\s*(?:bill|dues?|outstanding)\b|\btowards\s+(?:your\s+|ur\s+|the\s+)?(?:(?!debit\b)[a-z]+\s+){0,2}?card\s+payment\b/i
+
+// Signs that the money went to a shop, with a card as the means of paying.
+const CARD_PURCHASE = [
+  /\b(?:spent|purchased?)\b/i,
+  /\bdebit\s*card\b(?!\s*(?:bill|dues?))/i,
+  /\b(?:using|via|with|on|from|thru|through)\s+(?:your\s+|ur\s+|the\s+)?(?:(?!towards\b|for\b)[a-z]+\s+){0,3}?(?:credit\s*)?card\b(?!\s*(?:bill|payment|dues?|outstanding))/i,
+  /\bcard\s*payment\b[^;]{0,40}?\bat\b/i,
+]
+
+// A bank's footer inviting you to pay or check a card bill says nothing about this payment.
+const BILL_FOOTER = /\b(?:(?:pay|check|view|track|manage|clear|settle)\s+(?:all\s+)?(?:your|ur)|to\s+(?:pay|check|view|know)|pay\s+now)\b/i
+
+// The dot in "Rs. 500" or "No. 12" does not end a sentence.
+const SENTENCE_END = /(?<!\b(?:rs|no|ac|acct))[.!?;]\s+/i
+
+const namesCardBill = (text) =>
+  !CARD_PURCHASE.some(re => re.test(text)) &&
+  text.split(SENTENCE_END).some(s => BILL_PHRASE.test(s) && !BILL_FOOTER.test(s))
+
+export const looksLikeTransfer = (text) =>
+  !!text && (isCardPaymentText(text) || namesCardBill(text) || TRANSFER_TEXT.some(re => re.test(text)))
 
 const owner = (t) => t.account_id || t.card_id || null
 

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Outspend new design screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Figtree:wght@500;700&display=swap">
+<style>body{margin:0}a{color:inherit}a:hover{color:inherit}</style>
+</helmet>
+<div style="--bg: {{c.bg}}; --sheet: {{c.sheet}}; --ink: {{c.ink}}; --mute: {{c.mute}}; --main: {{c.main}}; --onmain: {{c.onmain}}; --hero: {{c.hero}}; --gold: {{c.gold}}; --soft: {{c.soft}}; --good: {{c.good}}; --alert: {{c.alert}}; --line: {{c.line}}; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font-family: Figtree, system-ui, sans-serif; font-weight: 500; font-size: 14px">
+
+<sc-if value="{{ isToday }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+  <div style="background: var(--hero); color: #FFFFFF; border-radius: 0 0 40px 40px; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <span>Thursday, 26 November</span>
+      <button aria-label="Settings" style="width: 48px; height: 48px; border: 0; border-radius: 24px; background: rgba(255,255,255,0.14); color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg></button>
+    </div>
+    <div style="display: flex; justify-content: center">
+      <svg width="250" height="212" viewBox="0 0 250 212" role="img" aria-label="Money pot. 3,200 rupees left until 30 November">
+        <defs><clipPath id="potA"><path d="M88 46h74c-3 12 2 18 16 24 31 14 48 39 48 68 0 43-45 68-101 68S24 181 24 138c0-29 17-54 48-68 14-6 19-12 16-24z"></path></clipPath></defs>
+        <path d="M88 46h74c-3 12 2 18 16 24 31 14 48 39 48 68 0 43-45 68-101 68S24 181 24 138c0-29 17-54 48-68 14-6 19-12 16-24z" fill="rgba(255,255,255,0.12)"></path>
+        <g clip-path="url(#potA)"><path d="M0 172q31-10 62 0t63 0t63 0t62 0v50H0z" fill="#FFB52E"></path></g>
+        <path d="M88 46h74c-3 12 2 18 16 24 31 14 48 39 48 68 0 43-45 68-101 68S24 181 24 138c0-29 17-54 48-68 14-6 19-12 16-24z" fill="none" stroke="#FFFFFF" stroke-width="4"></path>
+        <rect x="76" y="32" width="98" height="16" rx="8" fill="#FFFFFF"></rect>
+        <circle cx="125" cy="15" r="13" fill="#FFB52E"></circle><circle cx="125" cy="15" r="7" fill="none" stroke="#17163B" stroke-width="2"></circle>
+        <text x="125" y="127" text-anchor="middle" fill="#FFFFFF" font-family="'Baloo 2', sans-serif" font-weight="700" font-size="56">₹640</text>
+        <text x="125" y="152" text-anchor="middle" fill="#FFFFFF" font-family="Figtree, sans-serif" font-size="14">safe to spend today</text>
+      </svg>
+    </div>
+    <div style="text-align: center">₹3,200 left until 30 Nov. You are on track.</div>
+  </div>
+  <div style="padding: 16px 20px 0; display: flex; flex-direction: column; gap: 16px">
+    <button style="min-height: 64px; border: 0; border-radius: 20px; background: var(--gold); color: #17163B; font: inherit; padding: 8px 16px; display: flex; align-items: center; gap: 12px; text-align: left">
+      <span style="width: 40px; height: 40px; border-radius: 20px; background: #17163B; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-family: 'Baloo 2', sans-serif; font-size: 20px">3</span>
+      <span style="flex: 1"><b>Payments waiting for a name</b><br>Sort them in a few swipes</span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+    </button>
+    <div>
+      <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-family: 'Baloo 2', sans-serif; font-size: 20px">Today's spends</span><b>₹260</b></div>
+      <sc-for list="{{ latest }}" as="t" hint-placeholder-count="3">
+        <div style="display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid var(--line)">
+          <span style="width: 40px; height: 40px; border-radius: 20px; background: var(--soft); color: var(--main); display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ t.icon }}"></path></svg></span>
+          <span style="flex: 1"><b>{{ t.name }}</b><br><span style="color: var(--mute); font-size: 12px">{{ t.sub }}</span></span>
+          <b style="font-size: 16px">{{ t.amt }}</b>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSort }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; padding: 20px 20px 24px; display: flex; flex-direction: column; gap: 20px">
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <button aria-label="Close" style="width: 48px; height: 48px; border: 0; border-radius: 24px; background: var(--soft); color: var(--ink); font-size: 24px">×</button>
+    <span style="font-family: 'Baloo 2', sans-serif; font-size: 20px">1 of 3</span>
+    <button style="height: 48px; border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 700">Undo</button>
+  </div>
+  <div style="position: relative; height: 380px">
+    <div style="position: absolute; left: 24px; right: 24px; top: 24px; bottom: 0; border-radius: 32px; background: var(--soft)"></div>
+    <div style="position: absolute; left: 0; right: 0; top: 0; bottom: 24px; border-radius: 32px; background: var(--hero); color: #FFFFFF; transform: rotate(-3deg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center">
+      <div style="font-family: 'Baloo 2', sans-serif; font-size: 56px; line-height: 1.1">₹120</div>
+      <div>Paid by UPI, today at 1:14 pm</div>
+      <div style="margin-top: 16px; font-size: 20px; font-family: 'Baloo 2', sans-serif">What was it?</div>
+      <div style="background: rgba(255,255,255,0.14); border-radius: 12px; padding: 8px 12px; font-size: 12px">Paid to 98xxxx12@upi</div>
+    </div>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+    <button style="height: 56px; border: 0; border-radius: 16px; background: var(--soft); color: var(--ink); font: inherit; font-weight: 700">Food</button>
+    <button style="height: 56px; border: 0; border-radius: 16px; background: var(--soft); color: var(--ink); font: inherit; font-weight: 700">Travel</button>
+    <button style="height: 56px; border: 0; border-radius: 16px; background: var(--soft); color: var(--ink); font: inherit; font-weight: 700">Shopping</button>
+  </div>
+  <div style="flex: 1"></div>
+  <div style="display: flex; gap: 12px">
+    <button style="flex: 1; height: 56px; border-radius: 28px; border: 2px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-weight: 700">Skip</button>
+    <button style="flex: 2; height: 56px; border: 0; border-radius: 28px; background: var(--main); color: var(--onmain); font: inherit; font-weight: 700; font-size: 16px">Name it and remember</button>
+  </div>
+  <div style="text-align: center; color: var(--mute); font-size: 12px">Or swipe right to name, left to skip</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isActivity }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; padding: 20px 20px 0; display: flex; flex-direction: column; gap: 12px">
+  <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-family: 'Baloo 2', sans-serif; font-size: 28px">Activity</span>
+    <div style="display: flex; background: var(--soft); border-radius: 24px; padding: 4px"><button style="height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: var(--main); color: var(--onmain); font: inherit; font-weight: 700">List</button><button style="height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: transparent; color: var(--ink); font: inherit">Insights</button></div>
+  </div>
+  <div style="display: flex; gap: 8px">
+    <input aria-label="Search payments" placeholder="Search name, item or amount" style="flex: 1; min-width: 0; height: 48px; box-sizing: border-box; border: 0; border-radius: 24px; background: var(--soft); color: var(--ink); padding: 0 20px; font: inherit">
+    <button aria-label="Filter payments" style="width: 48px; height: 48px; border: 0; border-radius: 24px; background: var(--soft); color: var(--ink); display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></button>
+  </div>
+  <sc-for list="{{ days }}" as="d" hint-placeholder-count="3">
+    <div>
+      <div style="display: flex; justify-content: space-between; font-family: 'Baloo 2', sans-serif; font-size: 16px; padding-top: 4px"><span>{{ d.day }}</span><span style="color: var(--mute)">{{ d.total }}</span></div>
+      <sc-for list="{{ d.rows }}" as="t" hint-placeholder-count="2">
+        <div style="display: flex; align-items: center; gap: 12px; min-height: 54px; border-bottom: 1px solid var(--line)">
+          <span style="width: 40px; height: 40px; border-radius: 20px; background: var(--soft); color: var(--main); display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ t.icon }}"></path></svg></span>
+          <span style="flex: 1"><b>{{ t.name }}</b><br><span style="color: var(--mute); font-size: 12px">{{ t.sub }}</span></span>
+          <b style="font-size: 16px; color: {{ t.color }}">{{ t.amt }}</b>
+        </div>
+      </sc-for>
+    </div>
+  </sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ isInsights }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; padding: 20px 20px 0; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-family: 'Baloo 2', sans-serif; font-size: 28px">Activity</span>
+    <div style="display: flex; background: var(--soft); border-radius: 24px; padding: 4px"><button style="height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: transparent; color: var(--ink); font: inherit">List</button><button style="height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--main); color: var(--onmain); font: inherit; font-weight: 700">Insights</button></div>
+  </div>
+  <div><div style="color: var(--mute)">Spent in November</div><div style="font-family: 'Baloo 2', sans-serif; font-size: 44px; line-height: 1.15">₹28,450</div><div style="color: var(--good); font-weight: 700">8% less than this time in October</div></div>
+  <div role="img" aria-label="Share of spending by category, listed below" style="display: flex; gap: 3px; height: 24px; border-radius: 12px; overflow: hidden">
+    <sc-for list="{{ cats }}" as="k" hint-placeholder-count="6"><div style="width: {{ k.w }}; background: {{ k.color }}"></div></sc-for>
+  </div>
+  <div>
+    <sc-for list="{{ cats }}" as="k" hint-placeholder-count="6">
+      <div style="display: flex; align-items: center; gap: 12px; height: 36px; border-bottom: 1px solid var(--line)"><span style="width: 12px; height: 12px; border-radius: 6px; background: {{ k.color }}"></span><span style="flex: 1">{{ k.n }}</span><span style="color: var(--mute)">{{ k.w }}</span><b style="width: 72px; text-align: right">{{ k.v }}</b></div>
+    </sc-for>
+  </div>
+  <div style="background: var(--soft); border-radius: 20px; padding: 14px 16px"><b style="color: var(--alert)">Small buys are leaking</b><div>23 payments under ₹200 added up to ₹2,180.</div></div>
+  <button style="min-height: 56px; border: 0; border-radius: 28px; background: var(--gold); color: #17163B; font: inherit; font-size: 16px; font-weight: 700">Watch my November story</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ isStory }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; background: #FFB52E; color: #17163B; padding: 20px 24px 28px; display: flex; flex-direction: column; gap: 20px">
+  <div style="display: flex; gap: 4px"><span style="flex: 1; height: 4px; border-radius: 2px; background: #17163B"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: #17163B"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: rgba(23,22,59,0.25)"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: rgba(23,22,59,0.25)"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: rgba(23,22,59,0.25)"></span></div>
+  <div style="display: flex; justify-content: space-between; align-items: center"><b>Your November</b><button aria-label="Close story" style="width: 48px; height: 48px; border: 0; background: transparent; color: #17163B; font-size: 28px">×</button></div>
+  <div style="font-family: 'Baloo 2', sans-serif; font-size: 44px; line-height: 1.15">After rent, food took the biggest bite.</div>
+  <div style="flex: 1; display: flex; align-items: center; justify-content: center">
+    <svg width="260" height="260" viewBox="0 0 260 260" role="img" aria-label="Plate with 6,200 rupees spent on food"><circle cx="130" cy="130" r="124" fill="#FFFFFF"></circle><circle cx="130" cy="130" r="94" fill="none" stroke="#17163B" stroke-width="3"></circle><text x="130" y="140" text-anchor="middle" fill="#17163B" font-family="'Baloo 2', sans-serif" font-weight="700" font-size="48">₹6,200</text><text x="130" y="168" text-anchor="middle" fill="#17163B" font-family="Figtree, sans-serif" font-size="14">on food</text></svg>
+  </div>
+  <div style="font-size: 20px">Your top spot was Swiggy, with 11 orders.</div>
+  <button style="min-height: 56px; border: 0; border-radius: 28px; background: #17163B; color: #FFFFFF; font: inherit; font-weight: 700; font-size: 16px">Next</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ isMoney }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+  <div style="background: var(--hero); color: #FFFFFF; border-radius: 0 0 32px 32px; padding: 20px 24px">
+    <div>Money you have right now</div>
+    <div style="font-family: 'Baloo 2', sans-serif; font-size: 44px; line-height: 1.2">₹43,150</div>
+    <div style="font-size: 12px">Bank plus cash, minus card dues</div>
+  </div>
+  <div style="padding: 8px 20px 0; display: flex; flex-direction: column; gap: 14px">
+    <div>
+      <div style="display: flex; justify-content: space-between; align-items: center; min-height: 52px; border-bottom: 1px solid var(--line)"><span><b>HDFC Savings</b><br><span style="color: var(--good); font-size: 12px">Matches your last bank SMS</span></span><b style="font-size: 16px">₹48,200</b></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; min-height: 52px; border-bottom: 1px solid var(--line)"><span><b>Cash pocket</b><br><span style="color: var(--mute); font-size: 12px">Filled by ATM withdrawals</span></span><b style="font-size: 16px">₹1,350</b></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; min-height: 52px; border-bottom: 1px solid var(--line)"><span><b>Credit card</b><br><span style="color: var(--alert); font-size: 12px">Due 5 December</span></span><b style="font-size: 16px; color: var(--alert)">−₹6,400</b></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-family: 'Baloo 2', sans-serif; font-size: 20px">Budgets</span>
+      <div><div style="display: flex; justify-content: space-between"><span>Food</span><span><b>₹800</b> left</span></div><div style="height: 12px; border-radius: 6px; background: var(--soft); margin-top: 4px"><div style="width: 89%; height: 12px; border-radius: 6px; background: var(--alert)"></div></div></div>
+      <div><div style="display: flex; justify-content: space-between"><span>Transport</span><span><b>₹1,350</b> left</span></div><div style="height: 12px; border-radius: 6px; background: var(--soft); margin-top: 4px"><div style="width: 66%; height: 12px; border-radius: 6px; background: var(--main)"></div></div></div>
+    </div>
+    <div style="background: var(--gold); color: #17163B; border-radius: 20px; padding: 12px 16px; display: flex; align-items: center; gap: 16px">
+      <svg width="52" height="52" viewBox="0 0 52 52" role="img" aria-label="Goa trip goal 60 percent saved"><circle cx="26" cy="26" r="22" fill="none" stroke="rgba(23,22,59,0.2)" stroke-width="7"></circle><circle cx="26" cy="26" r="22" fill="none" stroke="#17163B" stroke-width="7" stroke-dasharray="83 138.2" stroke-linecap="round" transform="rotate(-90 26 26)"></circle></svg>
+      <span><b>Goa trip is 60% there</b><br>₹12,000 more to save</span>
+    </div>
+    <div>
+      <span style="font-family: 'Baloo 2', sans-serif; font-size: 20px">Coming up</span>
+      <div style="display: flex; justify-content: space-between; align-items: center; height: 36px; border-bottom: 1px solid var(--line)"><span>Netflix on 28 Nov</span><b>₹649</b></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; height: 36px; border-bottom: 1px solid var(--line)"><span>Broadband on 2 Dec</span><b>₹999</b></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; height: 40px"><span>Friends owe you</span><b style="color: var(--good)">₹850</b></div>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isAdd }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; padding: 20px 20px 24px; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; justify-content: space-between; align-items: center"><button aria-label="Close" style="width: 48px; height: 48px; border: 0; border-radius: 24px; background: var(--soft); color: var(--ink); font-size: 24px">×</button>
+    <div style="display: flex; background: var(--soft); border-radius: 24px; padding: 4px"><button style="height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: var(--main); color: var(--onmain); font: inherit; font-weight: 700">Spent</button><button style="height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: transparent; color: var(--ink); font: inherit">Received</button></div>
+    <span style="width: 48px"></span>
+  </div>
+  <div style="text-align: center"><div style="font-family: 'Baloo 2', sans-serif; font-size: 56px; line-height: 1.2">₹250</div><div style="color: var(--good); font-weight: 700">₹390 would still be safe today</div></div>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+    <sc-for list="{{ picks }}" as="p" hint-placeholder-count="4"><button style="height: 72px; border: 0; border-radius: 20px; background: {{ p.bg }}; color: {{ p.fg }}; font: inherit; font-size: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ p.icon }}"></path></svg>{{ p.n }}</button></sc-for>
+  </div>
+  <button style="height: 48px; border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 700">Add name, date, account or tags</button>
+  <div style="flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px">
+    <sc-for list="{{ keys }}" as="key" hint-placeholder-count="12"><button style="border: 0; border-radius: 24px; background: transparent; color: var(--ink); font-family: 'Baloo 2', sans-serif; font-size: 28px">{{ key }}</button></sc-for>
+  </div>
+  <div style="display: flex; gap: 12px">
+    <button aria-label="Hold to speak" style="width: 60px; height: 60px; border: 0; border-radius: 30px; background: var(--gold); color: #17163B; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
+    <button style="flex: 1; height: 60px; border: 0; border-radius: 30px; background: var(--main); color: var(--onmain); font: inherit; font-size: 16px; font-weight: 700">Save ₹250</button>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showNav }}" hint-placeholder-val="{{ true }}">
+<div style="height: 80px; flex: none; background: var(--sheet); border-top: 1px solid var(--line); display: flex; align-items: center; gap: 4px; padding: 0 12px">
+  <sc-for list="{{ nav }}" as="n" hint-placeholder-count="3">
+    <button style="flex: 1; height: 64px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12px; font-weight: {{ n.weight }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px"><span style="width: 56px; height: 30px; border-radius: 15px; background: {{ n.pill }}; color: {{ n.fg }}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ n.icon }}"></path></svg></span>{{ n.label }}</button>
+  </sc-for>
+  <button aria-label="Add payment" style="width: 60px; height: 60px; margin-left: 8px; border: 0; border-radius: 22px; background: var(--main); color: var(--onmain); display: flex; align-items: center; justify-content: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"screen":{"editor":"enum","options":["today","sort","activity","insights","story","money","add"],"default":"today"},"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+var s = this.props.screen || 'today';
+var dark = this.props.theme === 'dark';
+var c = dark
+ ? {bg:'#121129',sheet:'#1B1A38',ink:'#F2F1FF',mute:'#B4B1D8',main:'#B0A8FF',onmain:'#17163B',hero:'#2E2784',gold:'#FFC252',soft:'#26244A',good:'#5EE0CC',alert:'#FF8FBA',line:'#2F2D57'}
+ : {bg:'#F8F9FD',sheet:'#FFFFFF',ink:'#17163B',mute:'#575578',main:'#3D32C8',onmain:'#FFFFFF',hero:'#3D32C8',gold:'#FFB52E',soft:'#ECEBFA',good:'#00695F',alert:'#B8155A',line:'#E3E2F1'};
+var I = {
+ food:'M6 3v7a2 2 0 0 0 4 0V3M8 12v9M17 3c-2 2-3 5-3 8h3v10',
+ bus:'M6 4h12v12H6zM6 10h12M8 19v-3M16 19v-3',
+ bag:'M5 8h14l-1 13H6zM9 8a3 3 0 0 1 6 0',
+ cash:'M3 7h18v10H3zM12 10a2 2 0 1 0 .01 0',
+ bill:'M13 3L5 14h6l-1 7 8-11h-6z',
+ ask:'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 18h.01',
+ home:'M4 11l8-7 8 7v9H4z', list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+ wallet:'M4 7h15v12H4zM4 7l11-3v3M15 13h.01'
+};
+var tab = s === 'insights' ? 'activity' : s;
+var nav = [['today','Today',I.home],['activity','Activity',I.list],['money','Money',I.wallet]].map(function (n) {
+ var on = tab === n[0];
+ return {label:n[1], icon:n[2], weight: on ? 700 : 500, pill: on ? c.soft : 'transparent', fg: on ? c.main : c.mute};
+});
+function row(name, sub, amt, icon, color) { return {name:name, sub:sub, amt:amt, icon:icon, color: color || c.ink}; }
+var latest = [row('Unknown payee','1:14 pm, tap to name','−₹120',I.ask), row('Metro card','Transport','−₹80',I.bus), row('Chai Point','Food','−₹60',I.food)];
+var pal = dark ? ['#B0A8FF','#FFC252','#FF8FBA','#5EE0CC','#7FC4FF','#8D8AB5'] : ['#3D32C8','#C77700','#B8155A','#00897B','#1769AA','#77748F'];
+var cats = [['Housing','42%','₹12,000'],['Food','22%','₹6,200'],['Shopping','15%','₹4,300'],['Transport','9%','₹2,650'],['Bills','8%','₹2,100'],['Other','4%','₹1,200']].map(function (k, i) { return {n:k[0], w:k[1], v:k[2], color:pal[i]}; });
+return {
+ c: c, nav: nav, showNav: s === 'today' || s === 'activity' || s === 'insights' || s === 'money',
+ isToday: s === 'today', isSort: s === 'sort', isActivity: s === 'activity', isInsights: s === 'insights', isStory: s === 'story', isMoney: s === 'money', isAdd: s === 'add',
+ latest: latest, cats: cats,
+ days: [
+  {day:'Today', total:'₹260 spent', rows: latest},
+  {day:'Yesterday', total:'₹1,639 spent', rows:[row('Amazon','Shopping, phone charger','−₹1,299',I.bag), row('Swiggy','Food','−₹340',I.food), row('ATM withdrawal','Moved to cash pocket','₹2,000',I.cash,c.mute)]},
+  {day:'Tuesday, 24 Nov', total:'₹610 spent', rows:[row('BigBasket','Food','−₹860',I.bag), row('Refund from Myntra','Money back','+₹250',I.cash,c.good)]}
+ ],
+ picks: [['Food',I.food],['Transport',I.bus],['Shopping',I.bag],['Bills',I.bill]].map(function (p, i) { return {n:p[0], icon:p[1], bg: i === 0 ? c.main : c.soft, fg: i === 0 ? c.onmain : c.ink}; }),
+ keys: ['1','2','3','4','5','6','7','8','9','.','0','⌫']
+};
+}
+}
+</script>
+</body>
+</html>

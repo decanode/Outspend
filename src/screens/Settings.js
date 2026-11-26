@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, Switch, Platform } from 'react-native'
-import { COLORS, GLASS_STYLES } from '../theme/designSystem'
+import { View, Text, ScrollView, Alert, ActivityIndicator, Switch, Platform, BackHandler } from 'react-native'
+import { useFocusEffect } from '@react-navigation/native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Ionicons } from '@expo/vector-icons'
+import { makeStyles, useTheme } from '../theme/ThemeContext'
 import { CATEGORY_NAMES } from '../constants/categories'
 import { exportTransactionsToCSV, exportTransactionsToJSON, exportGroupBillPdf } from '../services/ExportService'
 import { getSettings, updateSettings, resetSettings } from '../services/Settings'
@@ -14,23 +17,72 @@ import { col } from '../data/util'
 import { clearSalarySource } from '../data/payCycle'
 import { formatDateTime, formatDate } from '../utils/format'
 import { Button, Chip, Sheet } from '../components/ui'
+import { ListRow, SegmentedControl } from '../components/kit'
+import { PageHeader } from '../components/PageModal'
 import { PassphraseSheet } from '../components/SecuritySheets'
 import { enableLock, disableLock, authenticate } from '../services/AppLock'
-import { createEncryptedBackup, pickBackupFile, restoreEncryptedBackup } from '../services/BackupService'
+import { createEncryptedBackup, pickBackupFile, restoreEncryptedBackup, photoSummary, deleteAppFiles } from '../services/BackupService'
 import MerchantRules from './MerchantRules'
 import SkippedMessages from './SkippedMessages'
 import HowToCapture from './HowToCapture'
-import { loadSkipped } from '../services/SkippedLog'
+import { loadSkipped, clearSkipped } from '../services/SkippedLog'
+import { clearWidget } from '../services/WidgetSync'
+import { cancelAllReminders } from '../services/NotificationService'
 import { useApp } from '../AppContext'
 
 const RANGES = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year']]
 
-const Action = ({ title, onPress, danger }) => (
-  <Button title={title} variant={danger ? 'danger' : 'primary'} onPress={onPress} style={styles.action} />
-)
+// Sub-pages: title, and the page Back returns to (null = the main list).
+const PAGES = {
+  capture: { title: 'Capture', parent: null },
+  money: { title: 'Money', parent: null },
+  appearance: { title: 'Appearance', parent: null },
+  alerts: { title: 'Alerts', parent: null },
+  security: { title: 'Privacy and security', parent: null },
+  privacy: { title: 'Privacy', parent: 'security' },
+  backup: { title: 'Backup and export', parent: null },
+}
 
-export default function Settings() {
+const THEME_OPTIONS = [{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]
+
+// Only statements that hold for this build. The internet permission is still declared (ISSUES.md I-7).
+const PRIVACY_FACTS = [
+  ['Where your data is', 'Your payments, accounts and receipt photos are kept in this app’s storage on this phone. There is no Outspend account to sign in to.'],
+  ['Bank messages and voice', 'Bank messages are read and sorted on this phone. Voice entry only starts when your phone can recognise speech on the device.'],
+  ['Internet permission', 'The Android app still declares the internet permission, so your phone does not block Outspend from going online. We found no web requests in the app’s own screens or logic, but your phone does not enforce that. Subscriptions are handled by Google Play.'],
+  ['Files you share', 'Exports, reports and backups go where you send them from the share sheet. Backups are encrypted with your passphrase. CSV, JSON and PDF files are not encrypted.'],
+  ['Phone backups', 'Outspend is set to stay out of Android’s automatic app backup.'],
+]
+
+const NavRow = ({ icon, title, subtitle, onPress, danger, divider }) => {
+  const { colors } = useTheme()
+  return (
+    <ListRow icon={icon} iconColor={danger ? colors.alert : undefined} title={title} subtitle={subtitle} onPress={onPress} divider={divider}
+      trailing={<Ionicons name="chevron-forward" size={20} color={colors.mute} />} />
+  )
+}
+
+const SwitchRow = ({ title, hint, value, onValueChange }) => {
+  const styles = useStyles()
+  const { colors } = useTheme()
+  return (
+    <View style={styles.switchRow}>
+      <View style={styles.switchText}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        <Text style={styles.hint}>{hint}</Text>
+      </View>
+      <Switch value={value} onValueChange={onValueChange} accessibilityLabel={title}
+        trackColor={{ true: colors.primary, false: colors.line }} thumbColor={value ? colors.onPrimary : colors.mute} />
+    </View>
+  )
+}
+
+export default function Settings({ navigation }) {
   const { access, restartOnboarding, bumpPrefs } = useApp()
+  const styles = useStyles()
+  const { colors, preference, setPreference } = useTheme()
+  const insets = useSafeAreaInsets()
+  const [page, setPage] = useState(null) // key of PAGES, or null for the main list
   const [settings, setSettings] = useState(null)
   const [smsOk, setSmsOk] = useState(false)
   const [busy, setBusy] = useState(null)
@@ -58,6 +110,16 @@ export default function Settings() {
     })()
     return () => { alive = false }
   }, [tick])
+
+  // Android Back closes a sub-page first; on the main list the tabs handle it.
+  const goBack = useCallback(() => setPage(current => (current ? PAGES[current].parent : null)), [])
+  useFocusEffect(useCallback(() => {
+    if (!page) return undefined
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { goBack(); return true })
+    return () => sub.remove()
+  }, [page, goBack]))
+  // Leaving Settings starts it at the main list next time.
+  useEffect(() => navigation.addListener('blur', () => setPage(null)), [navigation])
 
   const run = async (label, job) => {
     setBusy(label)
@@ -96,18 +158,35 @@ export default function Settings() {
     if (!res.count) Alert.alert('Nothing to export', 'No expenses match that range and those categories.')
   })
 
+  const deleteEverything = async () => {
+    await wipeAllData()
+    // A reminder already scheduled would still name a deleted subscription. Never throws.
+    await cancelAllReminders()
+    // The database is already empty, so a file that will not delete must not stop the reset.
+    let left
+    try { left = (await deleteAppFiles()).length > 0 } catch (e) { console.error('Could not delete app files', e); left = true }
+    if (left) {
+      Alert.alert('Some files were not deleted', 'Your records are erased, but some photos or temporary files remain. To remove them, clear Outspend’s storage in your phone’s settings.')
+    }
+    await resetSettings()
+    // After the reset: an incoming SMS is now ignored, so nothing can write these again.
+    await clearSkipped()
+    await clearWidget()
+    await restartOnboarding()
+  }
+
   const wipe = async () => {
     if (settings && settings.lockEnabled) {
       const r = await authenticate('Confirm to delete all data')
       if (!r.ok && !r.unenforceable) return
     }
-    Alert.alert('Delete all data?', 'Every transaction, account, card, rule and subscription on this device will be erased.', [
+    Alert.alert('Delete all data?', 'Every transaction, account, card, rule, subscription and receipt photo in the app will be erased.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Continue', style: 'destructive', onPress: () =>
           Alert.alert('Are you absolutely sure?', 'This cannot be undone. Export your data first if you may need it.', [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete everything', style: 'destructive', onPress: () => run('Deleting', async () => { await wipeAllData(); await resetSettings(); await restartOnboarding() }) },
+            { text: 'Delete everything', style: 'destructive', onPress: () => run('Deleting', deleteEverything) },
           ]),
       },
     ])
@@ -156,103 +235,132 @@ export default function Settings() {
     : access.status === 'trial' ? `Free trial (${access.trialDaysLeft} day${access.trialDaysLeft === 1 ? '' : 's'} left)`
     : 'Trial ended'
 
-  return (
-    <View style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-        <Text style={styles.header}>Privacy & controls</Text>
+  const region = getRegion()
+  const regionLabel = `${region.name} (${currencySymbol(region.currency)} ${region.currency})`
+  const lockOn = !!(settings && settings.lockEnabled)
 
-        <View style={[GLASS_STYLES.card, styles.card]}>
-          <Text style={styles.rowText}>Plan: {subscription}</Text>
-          {ios ? null : <Text style={styles.hint}>SMS access: {smsOk ? 'allowed' : 'not allowed'}{!smsOk ? '  (tap Sync to grant)' : ''}</Text>}
-          {ios ? null : <Text style={styles.hint}>Last daily audit: {settings && settings.lastAuditAt ? formatDateTime(settings.lastAuditAt) : 'never'}</Text>}
-          {ios ? null : <Text style={styles.hint}>History starts: {settings && settings.onboardingStartDate ? formatDate(settings.onboardingStartDate) : 'not set'}</Text>}
-        </View>
-
-        {busy ? <View style={styles.busy}><ActivityIndicator color={COLORS.emerald} /><Text style={styles.hint}>  {busy}…</Text></View> : null}
-
-        <Text style={styles.section}>Data</Text>
-        {ios ? <Action title="How to add bank messages" onPress={() => setShowHelp(true)} /> : <Action title="Sync SMS now" onPress={resync} />}
-        {ios ? null : <Action title="Change history start date" onPress={() => setShowRange(true)} />}
-        <Action title="Manage merchant rules" onPress={() => setShowRules(true)} />
-        <Action title={skippedCount > 0 ? `Review skipped messages (${skippedCount})` : 'Review skipped messages'} onPress={() => setShowSkipped(true)} />
-
-        <View style={[GLASS_STYLES.card, styles.card, { marginTop: 8 }]}>
-          <Text style={styles.rowText}>Pay cycle</Text>
+  const pages = {
+    capture: () => (
+      <>
+        {ios ? null : (
+          <View style={styles.block}>
+            <Text style={styles.hint}>SMS access: {smsOk ? 'allowed' : 'not allowed (tap Sync to grant)'}</Text>
+            <Text style={styles.hint}>Last daily audit: {settings && settings.lastAuditAt ? formatDateTime(settings.lastAuditAt) : 'never'}</Text>
+            <Text style={styles.hint}>History starts: {settings && settings.onboardingStartDate ? formatDate(settings.onboardingStartDate) : 'not set'}</Text>
+          </View>
+        )}
+        {ios
+          ? <NavRow icon="help-circle-outline" title="How to add bank messages" onPress={() => setShowHelp(true)} />
+          : <NavRow icon="sync-outline" title="Sync SMS now" onPress={resync} />}
+        {ios ? null : <NavRow icon="calendar-outline" title="Change history start date" onPress={() => setShowRange(true)} />}
+        <NavRow icon="pricetags-outline" title="Manage merchant rules" onPress={() => setShowRules(true)} />
+        <NavRow icon="mail-unread-outline" title={skippedCount > 0 ? `Review skipped messages (${skippedCount})` : 'Review skipped messages'} onPress={() => setShowSkipped(true)} />
+      </>
+    ),
+    money: () => (
+      <>
+        <View style={styles.block}>
+          <Text style={styles.rowTitle}>Pay cycle</Text>
           {settings && settings.salarySource ? (
             <>
               <Text style={styles.hint}>Spending periods start on the day your salary from {settings.salarySource.merchant} arrives, so income and spending line up.</Text>
-              <Button title="Go back to calendar months" variant="ghost" style={{ alignSelf: 'flex-start', marginTop: 4 }}
+              <Button title="Go back to calendar months" variant="ghost" style={styles.inlineButton}
                 onPress={async () => { await clearSalarySource(); reload(); bumpPrefs() }} />
             </>
           ) : (
             <>
-              <Text style={styles.hint}>Using calendar months. When a recurring salary is detected, the Home tab asks you to confirm it.</Text>
+              <Text style={styles.hint}>Using calendar months. When a recurring salary is detected, Today asks you to confirm it.</Text>
               {settings && (settings.salaryDismissed || []).length > 0 ? (
-                <Button title="Ask me about salary again" variant="ghost" style={{ alignSelf: 'flex-start', marginTop: 4 }}
+                <Button title="Ask me about salary again" variant="ghost" style={styles.inlineButton}
                   onPress={async () => { await updateSettings({ salaryDismissed: [] }); reload(); bumpPrefs() }} />
               ) : null}
             </>
           )}
         </View>
-
-        <Text style={styles.section}>Export</Text>
-        <Action title="Export data to CSV" onPress={() => run('Exporting', exportTransactionsToCSV)} />
-        <Action title="Export data to JSON" onPress={() => run('Exporting', exportTransactionsToJSON)} />
-        <Action title="Export group bill (PDF)" onPress={() => setShowBill(true)} />
-
-        <Text style={styles.section}>Security</Text>
-        <View style={[GLASS_STYLES.card, styles.card]}>
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1, marginRight: 12 }}>
-              <Text style={styles.rowText}>Lock the app</Text>
-              <Text style={styles.hint}>Uses your phone&apos;s fingerprint, face or screen lock (PIN, pattern, password). Nothing new to remember. Asked when you open the app or return after 30 seconds.</Text>
-            </View>
-            <Switch value={!!(settings && settings.lockEnabled)} onValueChange={toggleLock} trackColor={{ true: COLORS.emerald }} />
-          </View>
+        <NavRow icon="earth-outline" title="Change country or currency" subtitle={regionLabel} onPress={() => setPickRegion(true)} />
+        <Text style={styles.hint}>Sets your currency, date format and how bank messages are read.</Text>
+        <Text style={styles.section} accessibilityRole="header">Number format</Text>
+        <View style={styles.chips}>
+          <Chip label="Follow country" selected={!settings || !settings.numberStyle || settings.numberStyle === 'AUTO'} onPress={() => changeNumberStyle('AUTO')} />
+          <Chip label="12,34,567 (lakh)" selected={!!settings && settings.numberStyle === 'IN'} onPress={() => changeNumberStyle('IN')} />
+          <Chip label="1,234,567" selected={!!settings && settings.numberStyle === 'INTL'} onPress={() => changeNumberStyle('INTL')} />
         </View>
+      </>
+    ),
+    appearance: () => (
+      <>
+        <Text style={styles.section} accessibilityRole="header">Theme</Text>
+        <SegmentedControl options={THEME_OPTIONS} value={preference} onChange={setPreference} accessibilityLabel="Theme" />
+        <Text style={styles.hint}>System follows your phone’s light or dark setting.</Text>
+        <SwitchRow title="Vibration" hint="A light tap after saving, sorting, deleting or settling."
+          value={!settings || settings.haptics !== false} onValueChange={(v) => toggle('haptics', v)} />
+      </>
+    ),
+    alerts: () => (
+      <>
+        <SwitchRow title="Unusual spend and duplicate charges" hint="A notification when a payment is far above normal, or charged twice."
+          value={!settings || settings.alertsAnomaly !== false} onValueChange={(v) => toggle('alertsAnomaly', v)} />
+        <SwitchRow title="Budget alerts" hint="At 80% and 100% of a monthly budget."
+          value={!settings || settings.alertsBudget !== false} onValueChange={(v) => toggle('alertsBudget', v)} />
+      </>
+    ),
+    security: () => (
+      <>
+        <SwitchRow title="Lock the app" value={lockOn} onValueChange={toggleLock}
+          hint="Uses your phone’s fingerprint, face or screen lock (PIN, pattern, password). Nothing new to remember. Asked when you open the app or return after 30 seconds." />
+        <NavRow icon="shield-checkmark-outline" title="Privacy" subtitle="What stays on this phone, and what to know" onPress={() => setPage('privacy')} />
+      </>
+    ),
+    privacy: () => PRIVACY_FACTS.map(([title, text]) => (
+      <View key={title} style={styles.block}>
+        <Text style={styles.rowTitle} accessibilityRole="header">{title}</Text>
+        <Text style={styles.body}>{text}</Text>
+      </View>
+    )),
+    backup: () => (
+      <>
+        <Text style={styles.section} accessibilityRole="header">Backup</Text>
+        <Text style={styles.hint}>Outspend has no cloud backup. Save an encrypted copy yourself before changing phones.</Text>
+        <NavRow icon="lock-closed-outline" title="Create encrypted backup" onPress={() => setPassSheet('create')} />
+        <NavRow icon="refresh-outline" title="Restore from backup" onPress={startRestore} />
+        <Text style={styles.section} accessibilityRole="header">Export</Text>
+        <NavRow icon="document-text-outline" title="Export data to CSV" onPress={() => run('Exporting', exportTransactionsToCSV)} />
+        <NavRow icon="code-slash-outline" title="Export data to JSON" onPress={() => run('Exporting', exportTransactionsToJSON)} />
+        <NavRow icon="receipt-outline" title="Export group bill (PDF)" onPress={() => setShowBill(true)} />
+      </>
+    ),
+  }
 
-        <Text style={styles.section}>Alerts</Text>
-        <View style={[GLASS_STYLES.card, styles.card]}>
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1, marginRight: 12 }}>
-              <Text style={styles.rowText}>Unusual spend and duplicate charges</Text>
-              <Text style={styles.hint}>A notification when a payment is far above normal, or charged twice.</Text>
-            </View>
-            <Switch value={!settings || settings.alertsAnomaly !== false} onValueChange={(v) => toggle('alertsAnomaly', v)} trackColor={{ true: COLORS.emerald }} />
-          </View>
-          <View style={[styles.switchRow, { marginTop: 12 }]}>
-            <View style={{ flex: 1, marginRight: 12 }}>
-              <Text style={styles.rowText}>Budget alerts</Text>
-              <Text style={styles.hint}>At 80% and 100% of a monthly budget.</Text>
-            </View>
-            <Switch value={!settings || settings.alertsBudget !== false} onValueChange={(v) => toggle('alertsBudget', v)} trackColor={{ true: COLORS.emerald }} />
-          </View>
+  const main = () => (
+    <>
+      <ListRow icon="card-outline" title="Plan" subtitle={subscription} />
+      <NavRow icon="chatbubble-outline" title="Capture" subtitle={ios ? 'Bank messages, skipped messages, merchant rules' : 'SMS sync, history, skipped messages, merchant rules'} onPress={() => setPage('capture')} />
+      <NavRow icon="cash-outline" title="Money" subtitle="Pay cycle, country, currency, number format" onPress={() => setPage('money')} />
+      <NavRow icon="color-palette-outline" title="Appearance" subtitle="Theme, vibration" onPress={() => setPage('appearance')} />
+      <NavRow icon="notifications-outline" title="Alerts" subtitle="Unusual spend, duplicates, budgets" onPress={() => setPage('alerts')} />
+      <NavRow icon="lock-closed-outline" title="Privacy and security" subtitle="App lock, privacy" onPress={() => setPage('security')} />
+      <NavRow icon="archive-outline" title="Backup and export" subtitle="Backup, restore, CSV, JSON, group bill" onPress={() => setPage('backup')} divider={false} />
+      <View style={styles.separate}>
+        <NavRow icon="trash-outline" title="Delete all data" subtitle="Erases the app’s records. Asks twice first." danger onPress={wipe} divider={false} />
+      </View>
+    </>
+  )
+
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
+      <PageHeader title={page ? PAGES[page].title : 'Settings'} onBack={page ? goBack : null} />
+      {busy ? (
+        <View style={styles.busy} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.body}>{busy}…</Text>
         </View>
-
-        <Text style={styles.section}>Country & display</Text>
-        <View style={[GLASS_STYLES.card, styles.card]}>
-          <Text style={styles.rowText}>{getRegion().name} · {currencySymbol(getRegion().currency)} {getRegion().currency}</Text>
-          <Text style={styles.hint}>Sets your currency, date format and how bank messages are read.</Text>
-          <Button title="Change country or currency" variant="ghost" onPress={() => setPickRegion(true)} style={{ alignSelf: 'flex-start', marginTop: 4 }} />
-          <Text style={[styles.rowText, { marginTop: 12 }]}>Number format</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
-            <Chip label="Follow country" selected={!settings || !settings.numberStyle || settings.numberStyle === 'AUTO'} onPress={() => changeNumberStyle('AUTO')} />
-            <Chip label="12,34,567 (lakh)" selected={!!settings && settings.numberStyle === 'IN'} onPress={() => changeNumberStyle('IN')} />
-            <Chip label="1,234,567" selected={!!settings && settings.numberStyle === 'INTL'} onPress={() => changeNumberStyle('INTL')} />
-          </View>
-        </View>
-
-        <Text style={styles.section}>Backup</Text>
-        <Text style={[styles.hint, { marginBottom: 8 }]}>Cloud backup is off to keep your data private. Save an encrypted copy yourself before changing phones.</Text>
-        <Action title="Create encrypted backup" onPress={() => setPassSheet('create')} />
-        <Action title="Restore from backup" onPress={startRestore} />
-
-        <Text style={styles.section}>Danger zone</Text>
-        <Action title="Delete all data" danger onPress={wipe} />
+      ) : null}
+      <ScrollView key={page || 'main'} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        {page ? pages[page]() : main()}
       </ScrollView>
 
       <Sheet visible={showRange} onClose={() => setShowRange(false)} title="Import how far back?">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        <View style={styles.chips}>
           {RANGES.map(([d, l]) => <Chip key={d} label={l} onPress={() => changeStart(d)} />)}
         </View>
         <Text style={styles.hint}>Messages already imported are never duplicated.</Text>
@@ -260,13 +368,13 @@ export default function Settings() {
 
       <Sheet visible={showBill} onClose={() => setShowBill(false)} title="Group bill (PDF)">
         <Text style={styles.hint}>Period</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginVertical: 8 }}>
+        <View style={styles.chips}>
           {[['MONTH', 'This month'], ['30D', 'Last 30 days'], ['ALL', 'All time']].map(([k, l]) => (
-            <Chip key={k} label={l} selected={billRange === k} onPress={() => setBillRange(k)} color={COLORS.blue} />
+            <Chip key={k} label={l} selected={billRange === k} onPress={() => setBillRange(k)} />
           ))}
         </View>
         <Text style={styles.hint}>Categories (none selected = all)</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginVertical: 8 }}>
+        <View style={styles.chips}>
           {[...CATEGORY_NAMES, 'Uncategorized'].map(c => (
             <Chip key={c} label={c} selected={billCats.includes(c)} onPress={() => setBillCats(billCats.includes(c) ? billCats.filter(x => x !== c) : [...billCats, c])} />
           ))}
@@ -274,19 +382,19 @@ export default function Settings() {
         <Button title="Create PDF" onPress={exportBill} />
       </Sheet>
 
-      <RegionPicker visible={pickRegion} title="Country & currency" initialRegion={getRegion().id} initialCurrency={getRegion().currency}
+      <RegionPicker visible={pickRegion} title="Country & currency" initialRegion={region.id} initialCurrency={region.currency}
         warning={hasData ? 'Existing amounts keep their numbers and will be shown in the new currency; nothing is converted. Messages in another currency stay out of your totals.' : null}
         onClose={() => setPickRegion(false)} onSave={changeRegion} />
       {passSheet === 'create' ? (
         <PassphraseSheet mode="create" onClose={() => setPassSheet(null)}
-          onSubmit={async (pass) => { const c = await createEncryptedBackup(pass); setPassSheet(null); Alert.alert('Backup created', `${c.transactions} transactions saved. Keep the file and your passphrase safe.`) }} />
+          onSubmit={async (pass) => { const c = await createEncryptedBackup(pass); setPassSheet(null); Alert.alert('Backup created', `${c.transactions} transactions saved. ${photoSummary(c)} Keep the file and your passphrase safe.`) }} />
       ) : null}
       {passSheet === 'restore' ? (
         <PassphraseSheet mode="restore" onClose={() => { setPassSheet(null); setRestoreText(null) }}
           onSubmit={async (pass) => {
             const c = await restoreEncryptedBackup(restoreText, pass)
             setPassSheet(null); setRestoreText(null); reload(); bumpPrefs()
-            Alert.alert('Backup restored', `${c.transactions} transactions, ${c.accounts} accounts and your budgets, goals and rules are back.`)
+            Alert.alert('Backup restored', `${c.transactions} transactions, ${c.accounts} accounts and your budgets, goals and rules are back. ${photoSummary(c, 'restored')}`)
           }} />
       ) : null}
 
@@ -297,14 +405,21 @@ export default function Settings() {
   )
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, padding: 16 },
-  header: { color: COLORS.textPrimary, fontSize: 24, fontWeight: 'bold', marginBottom: 24, marginTop: 40 },
-  section: { color: COLORS.textSecondary, fontSize: 13, marginTop: 16, marginBottom: 8, textTransform: 'uppercase' },
-  card: { marginBottom: 8 },
-  rowText: { color: COLORS.textPrimary, marginBottom: 6 },
-  hint: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2 },
-  action: { marginBottom: 8 },
-  busy: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-})
+const useStyles = makeStyles(({ colors, spacing, type }) => ({
+  screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: spacing.lg },
+  content: { paddingBottom: spacing.xxxl },
+  section: { ...type.title, color: colors.ink, marginTop: spacing.xl, marginBottom: spacing.sm },
+  block: { paddingVertical: spacing.md },
+  rowTitle: { ...type.bodyLargeBold, color: colors.ink },
+  body: { ...type.bodyLarge, color: colors.ink, marginTop: spacing.xs },
+  hint: { ...type.body, color: colors.mute, marginTop: spacing.xs, marginBottom: spacing.xs },
+  inlineButton: { alignSelf: 'flex-start', paddingHorizontal: 0 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', marginVertical: spacing.sm },
+  switchRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.md,
+    borderBottomWidth: 1, borderBottomColor: colors.line,
+  },
+  switchText: { flex: 1 },
+  busy: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  separate: { marginTop: spacing.xxxl, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line },
+}))

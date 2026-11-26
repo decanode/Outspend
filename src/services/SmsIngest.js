@@ -35,7 +35,7 @@ export const importInboxSince = (sinceMs, { onProgress } = {}) =>
 
       // Ignore chatter before the parser would; keeps batches small on big inboxes.
       const relevant = page.filter(m => isTransactionalSender(m.sender))
-      const r = await ingestMessages(relevant)
+      const r = await ingestMessages(relevant, { via: 'INBOX' })
       await logSkipped(r.skippedDetails)
       totals.created += r.created
       totals.merged += r.merged
@@ -89,9 +89,9 @@ export const handleIncomingSms = (msg) =>
     const settings = await getSettings()
     if (!settings.isOnboarded) return null
 
-    const r = await ingestMessages([msg])
+    const r = await ingestMessages([msg], { via: 'LIVE' })
     await logSkipped(r.skippedDetails)
-    if (r.created || r.merged) {
+    if (r.created || r.merged || r.duplicates) {
       await updateSettings({ lastImportedTimestamp: Math.max(msg.timestamp, settings.lastImportedTimestamp || 0) })
       await checkCardLimits().catch(e => console.error('Card limit check failed', e))
       await afterLiveCapture(r.createdTx)

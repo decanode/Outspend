@@ -3,6 +3,29 @@ import { schemaMigrations, addColumns, createTable } from '@nozbe/watermelondb/S
 export default schemaMigrations({
   migrations: [
     {
+      toVersion: 5,
+      steps: [
+        addColumns({
+          table: 'transactions',
+          columns: [
+            { name: 'to_account_id', type: 'string', isOptional: true },
+            { name: 'cash_rule', type: 'string', isOptional: true },
+            { name: 'dup_state', type: 'string', isOptional: true },
+            { name: 'dup_of', type: 'string', isOptional: true },
+            { name: 'sms_sender', type: 'string', isOptional: true },
+            { name: 'captured_via', type: 'string', isOptional: true },
+          ],
+        }),
+        addColumns({
+          table: 'credit_cards',
+          columns: [
+            { name: 'opening_due', type: 'number', isOptional: true },
+            { name: 'opening_due_at', type: 'number', isOptional: true },
+          ],
+        }),
+      ],
+    },
+    {
       toVersion: 4,
       steps: [
         addColumns({

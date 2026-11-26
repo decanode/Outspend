@@ -1,5 +1,6 @@
 import { col, watch } from './util'
 import { database } from '../db'
+import { createTransaction } from './transactions'
 
 export const observeAccounts = () => watch(col('accounts').query())
 export const observeCards = () => watch(col('credit_cards').query())
@@ -25,7 +26,7 @@ export const reconcileAccount = (account, actualBalance) =>
 
 export const deleteAccount = (account) => database.write(() => account.destroyPermanently())
 
-export const createCard = ({ name, limit, last4, billing_day }) =>
+export const createCard = ({ name, limit, last4, billing_day, opening_due = null }) =>
   database.write(() =>
     col('credit_cards').create(c => {
       c.name = name.trim()
@@ -33,8 +34,25 @@ export const createCard = ({ name, limit, last4, billing_day }) =>
       c.current_spend = 0
       c.last4 = last4 || null
       c.billing_day = billing_day || 1
+      if (Number.isFinite(opening_due)) {
+        c.opening_due = opening_due
+        c.opening_due_at = Date.now()
+      }
     })
   )
 
 export const updateCard = (card, patch) => database.write(() => card.update(c => Object.assign(c, patch)))
+/** The user states what is owed right now; later card spends and payments apply on top. */
+export const setCardDue = (card, amount, now = Date.now()) => updateCard(card, { opening_due: amount, opening_due_at: now })
+
+/** Back to the estimate from captured messages, or (for undo) to an earlier stated due. */
+export const clearCardDue = (card, previous = null) =>
+  updateCard(card, previous || { opening_due: null, opening_due_at: null })
+
+/** A bill payment no message reported against the card. */
+export const recordCardPayment = (card, amount, timestamp = Date.now()) =>
+  createTransaction({
+    amount, merchant: `${card.name} payment`, type: 'CREDIT', timestamp, card_id: card.id, transfer: 'USER',
+  })
+
 export const deleteCard = (card) => database.write(() => card.destroyPermanently())

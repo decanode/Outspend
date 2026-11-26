@@ -1,0 +1,208 @@
+// Pure view logic for the Activity tab (list, Insights, story): filter choices and chips, day
+// totals, row wording, category chart colors and the plain sentences built from N4/N5 data.
+
+import { CATEGORIES, UNCATEGORIZED } from '../constants/categories'
+import { isTransfer, shareOf, formatMoney, monthBounds } from './Analytics'
+import { isCashMove } from './CashPocket'
+import { periodLabel, isCurrentPeriod } from './Insights'
+import { UNASSIGNED, DEFAULT_FILTERS } from './LedgerFilter'
+import { isForeignCurrency, dateLocale } from '../regions'
+import { dayLabel, startOfDay, SOURCE_LABELS } from '../utils/format'
+
+// Index into the theme's nine chart colors. Slot 5 is the grey one.
+const CHART_SLOTS = {
+  Housing: 0, 'Food & Dining': 1, Entertainment: 2, Transport: 3, Shopping: 4,
+  [UNCATEGORIZED]: 5, 'Bills & Utilities': 6, Healthcare: 7, Other: 8,
+}
+
+/** The chart color of a category. `palette` is theme colors.chart. Unknown names use the grey. */
+export const categoryChartColor = (name, palette) =>
+  palette[Object.prototype.hasOwnProperty.call(CHART_SLOTS, name) ? CHART_SLOTS[name] : CHART_SLOTS[UNCATEGORIZED]]
+
+export const TYPE_OPTIONS = [
+  { value: 'ALL', label: 'All types' }, { value: 'DEBIT', label: 'Expenses' },
+  { value: 'CREDIT', label: 'Income' }, { value: 'REFUND', label: 'Refunds' },
+]
+export const PERIOD_OPTIONS = [
+  { value: 'ALL', label: 'All time' }, { value: 'WEEK', label: 'This week' },
+  { value: 'MONTH', label: 'This month' }, { value: '30D', label: 'Last 30 days' },
+]
+export const SHOW_OPTIONS = [
+  { value: 'ALL', label: 'Everything' }, { value: 'NO_RECEIPT', label: 'Expenses without a receipt' },
+  { value: 'HIDE_TRANSFERS', label: 'Hide transfers' }, { value: 'TRANSFERS', label: 'Only transfers' },
+]
+
+/** Start of a Period filter choice. Resolve it when the choice is made so the window stays put. */
+export const periodStart = (key, now = Date.now()) => {
+  const n = new Date(now)
+  if (key === 'MONTH') return monthBounds(n.getFullYear(), n.getMonth()).start
+  if (key === 'WEEK') return new Date(n.getFullYear(), n.getMonth(), n.getDate() - ((n.getDay() + 6) % 7)).getTime()
+  return key === '30D' ? now - 30 * 86400000 : 0
+}
+
+export const accountOptions = (accounts, cards) => [
+  { value: null, label: 'All accounts' },
+  ...accounts.map(a => ({ value: a.id, label: a.name })),
+  ...cards.map(c => ({ value: c.id, label: `${c.name} (card)` })),
+  { value: UNASSIGNED, label: 'Not linked to an account' },
+]
+
+export const categoryOptions = () => [
+  { value: null, label: 'All categories' },
+  ...CATEGORIES.map(c => ({ value: c.name, label: c.name })),
+  { value: UNCATEGORIZED, label: 'Uncategorised' },
+]
+
+export const tagOptions = (tags) => [{ value: null, label: 'All tags' }, ...tags.map(t => ({ value: t, label: `#${t}` }))]
+
+/**
+ * One removable chip per active filter (search text is visible in its own box).
+ * filters includes the effective account. Returns [{ key, label }], key = the filter's field.
+ */
+export const activeFilterChips = (filters, periodKey, accounts = []) => {
+  const labelOf = (options, value, fallback) => (options.find(o => o.value === value) || { label: fallback }).label
+  const chips = []
+  const add = (key, label) => chips.push({ key, label })
+  if (filters.type !== DEFAULT_FILTERS.type) add('type', labelOf(TYPE_OPTIONS, filters.type, filters.type))
+  if (filters.from > 0) add('period', labelOf(PERIOD_OPTIONS, periodKey, 'Period'))
+  if (filters.category) add('category', labelOf(categoryOptions(), filters.category, filters.category))
+  if (filters.account) add('account', labelOf(accounts, filters.account, 'Account'))
+  if (filters.tag) add('tag', `#${filters.tag}`)
+  if (filters.show !== DEFAULT_FILTERS.show) add('show', labelOf(SHOW_OPTIONS, filters.show, filters.show))
+  return chips
+}
+
+/** Day groups of the first `limit` rows. A day's total is net spending: no transfers, no foreign money. */
+export const daySections = (txs, limit, now = Date.now()) => {
+  const map = new Map()
+  for (const t of txs.slice(0, limit)) {
+    const key = startOfDay(t.timestamp)
+    if (!map.has(key)) map.set(key, { key, title: dayLabel(t.timestamp, now), total: 0, data: [] })
+    map.get(key).data.push(t)
+  }
+  // Totals cover the whole day, also when paging cuts a day in two.
+  for (const t of txs) {
+    const s = map.get(startOfDay(t.timestamp))
+    if (!s || isTransfer(t) || isForeignCurrency(t)) continue
+    if (t.type === 'DEBIT') s.total += shareOf(t)
+    else if (t.type === 'REFUND') s.total -= t.amount
+  }
+  return [...map.values()]
+}
+
+export const rowKind = (t) => (isCashMove(t) ? 'cash' : isTransfer(t) ? 'transfer' : 'normal')
+
+export const rowSubtitle = (t) => {
+  const kind = rowKind(t)
+  const parts = [kind === 'cash' ? 'Cash to pocket, not spending' : kind === 'transfer' ? 'Transfer, not spending' : t.category || UNCATEGORIZED]
+  parts.push(SOURCE_LABELS[t.source] || t.source)
+  if (t.my_share !== null && t.my_share !== undefined) parts.push(`your share ${formatMoney(t.my_share)}`)
+  return parts.filter(Boolean).join(', ')
+}
+
+/** "November" (with the year when it is not this one), "this week", "this pay cycle". */
+export const periodName = (period, now = Date.now()) => {
+  const current = isCurrentPeriod(period, now)
+  if (period.mode === 'WEEK') return current ? 'this week' : `the week of ${periodLabel(period)}`
+  if (period.mode === 'CYCLE') return current ? 'this pay cycle' : `the pay cycle ${periodLabel(period)}`
+  const start = new Date(period.start)
+  const sameYear = start.getFullYear() === new Date(now).getFullYear()
+  return start.toLocaleDateString(dateLocale(), sameYear ? { month: 'long' } : { month: 'long', year: 'numeric' })
+}
+
+export const spentHeading = (period, now = Date.now()) => {
+  const needsIn = period.mode === 'MONTH' || !isCurrentPeriod(period, now)
+  return `Spent ${needsIn ? 'in ' : ''}${periodName(period, now)}`
+}
+
+const earlierName = (previous, now) => {
+  if (previous.mode === 'MONTH') return periodName(previous, now)
+  return previous.mode === 'CYCLE' ? 'the last pay cycle' : 'the week before'
+}
+
+/** result: comparePeriod(). Returns { text, tone: 'good' | 'alert' | 'mute' }. */
+export const comparisonText = (result, now = Date.now()) => {
+  if (!result.comparison) {
+    return { tone: 'mute', text: result.reason === 'partial_history' ? 'Not enough history to compare yet' : 'Nothing spent in the period before' }
+  }
+  const earlier = earlierName(result.previousPeriod, now)
+  const than = result.comparison === 'same_days' ? `this time in ${earlier}` : earlier
+  if (result.deltaPct === 0) return { tone: 'mute', text: `About the same as ${than}` }
+  const less = result.delta < 0
+  return { tone: less ? 'good' : 'alert', text: `${Math.abs(result.deltaPct)}% ${less ? 'less' : 'more'} than ${than}` }
+}
+
+/** headline: findLeaks().headline. Returns { title, body } or null. */
+export const leakText = (headline) => {
+  if (!headline) return null
+  if (headline.type === 'price_rise') {
+    return { title: `${headline.merchant} costs more now`, body: `The price went from ${formatMoney(headline.from)} to ${formatMoney(headline.to)}, ${headline.pct}% more.` }
+  }
+  if (headline.type === 'small_buys') {
+    return { title: 'Small buys are leaking', body: `${headline.count} payments under ${formatMoney(headline.threshold)} added up to ${formatMoney(headline.total)}.` }
+  }
+  if (headline.type === 'repeat_merchant') {
+    return { title: `You keep going back to ${headline.merchant}`, body: `${headline.count} payments added up to ${formatMoney(headline.total)}.` }
+  }
+  return null
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+const slideFor = (card, story, now) => {
+  const soFar = story.inProgress ? ' so far' : ''
+  switch (card.type) {
+    case 'total': {
+      const compared = card.comparison ? `${comparisonText(card, now).text}.` : null
+      const partial = story.partialPeriod ? 'Capture started partway through, so this is not the whole period.' : null
+      const name = periodName(story.period, now)
+      return {
+        headline: `Here is what you spent${soFar}.`, figure: formatMoney(card.total),
+        label: name.startsWith('this ') ? name : `in ${name}`,
+        detail: [compared, partial].filter(Boolean).join(' ') || null,
+      }
+    }
+    case 'category':
+      return {
+        headline: card.after ? `After ${card.after.toLowerCase()}, ${card.name} took the biggest bite.` : `${card.name} took the biggest bite.`,
+        figure: formatMoney(card.amount), label: `on ${card.name}`, detail: `That is ${card.sharePct}% of your spending.`,
+      }
+    case 'merchant':
+      return { headline: `Your top spot was ${card.name}.`, figure: formatMoney(card.amount), label: `at ${card.name}`, detail: `${plural(card.count, 'payment')}.` }
+    case 'no_spend':
+      return {
+        headline: `You had ${plural(card.noSpendDays, 'no-spend day')}.`, figure: String(card.noSpendDays), label: `of ${plural(card.countedDays, 'day')}`,
+        detail: card.bestStreak > 1 ? `Your best run was ${card.bestStreak} days in a row.` : null,
+      }
+    case 'best_day':
+      return {
+        headline: 'Your lightest day.', figure: formatMoney(card.amount),
+        label: new Date(card.date).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short' }),
+        detail: `The lowest of ${card.countedDays} finished days.`,
+      }
+    case 'savings':
+      return {
+        headline: `You kept some money${soFar}.`, figure: formatMoney(card.saved), label: `saved${soFar}`,
+        detail: `${formatMoney(card.income)} came in and ${formatMoney(card.spent)} went out. That is ${card.savedPct}% kept.`,
+      }
+    default:
+      return null
+  }
+}
+
+/** story: buildStory(). One slide per card that has wording; missing data means no slide. */
+export const storySlides = (story, now = Date.now()) =>
+  story.cards.map(card => {
+    const slide = slideFor(card, story, now)
+    return slide && { type: card.type, ...slide }
+  }).filter(Boolean)
+
+export const storyButtonLabel = (period, now = Date.now()) => {
+  if (period.mode === 'MONTH') return `Watch my ${periodName(period, now)} story`
+  return `Watch my ${period.mode === 'WEEK' ? 'week' : 'pay cycle'} story`
+}
+
+export const storyTitle = (period, now = Date.now()) => {
+  if (period.mode === 'MONTH') return `Your ${periodName(period, now)}`
+  return period.mode === 'WEEK' ? 'Your week' : 'Your pay cycle'
+}

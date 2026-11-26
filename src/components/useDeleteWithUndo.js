@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react'
 import { Snackbar } from './ui'
+import { buzz } from '../services/Haptics'
 import { softDeleteTransaction, restoreTransaction } from '../data/transactions'
 
 /** Soft-delete a transaction and offer Undo. Returns [requestDelete, <Snackbar/>]. */
@@ -8,6 +9,7 @@ export default function useDeleteWithUndo() {
 
   const requestDelete = useCallback(async (tx) => {
     await softDeleteTransaction(tx)
+    buzz()
     setDeleted(tx)
   }, [])
 

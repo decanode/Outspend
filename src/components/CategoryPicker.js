@@ -2,14 +2,17 @@ import React, { useState } from 'react'
 import { View, Text, Switch } from 'react-native'
 import { Sheet, Chip } from './ui'
 import { CATEGORIES } from '../constants/categories'
-import { COLORS } from '../theme/designSystem'
+import { makeStyles, useTheme } from '../theme/ThemeContext'
 
 /** onSelect(categoryName, applyToAllFromMerchant) */
 export default function CategoryPicker({ visible, onClose, onSelect, current, merchant, offerApplyAll = true }) {
+  const styles = useStyles()
+  const { colors } = useTheme()
   const [applyAll, setApplyAll] = useState(false)
+  const applyLabel = `Apply to all from ${merchant}`
   return (
     <Sheet visible={visible} onClose={onClose} title="Choose a category">
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+      <View style={styles.list}>
         {CATEGORIES.map(c => (
           <Chip
             key={c.name}
@@ -21,11 +24,18 @@ export default function CategoryPicker({ visible, onClose, onSelect, current, me
         ))}
       </View>
       {offerApplyAll && merchant && merchant !== 'Unknown Vendor' ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
-          <Text style={{ color: COLORS.textPrimary, flex: 1, marginRight: 12 }}>Apply to all from {merchant}</Text>
-          <Switch value={applyAll} onValueChange={setApplyAll} trackColor={{ true: COLORS.emerald }} />
+        <View style={styles.applyRow}>
+          <Text style={styles.applyText}>{applyLabel}</Text>
+          <Switch value={applyAll} onValueChange={setApplyAll} trackColor={{ true: colors.primary, false: colors.line }}
+            thumbColor={colors.surface} accessibilityLabel={applyLabel} />
         </View>
       ) : null}
     </Sheet>
   )
 }
+
+const useStyles = makeStyles(({ colors, spacing, type }) => ({
+  list: { flexDirection: 'row', flexWrap: 'wrap' },
+  applyRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.md },
+  applyText: { ...type.bodyLarge, color: colors.ink, flex: 1 },
+}))

@@ -1,13 +1,12 @@
 import React, { useState } from 'react'
 import { Text } from 'react-native'
 import { Sheet, Field, Button } from './ui'
-import { COLORS } from '../theme/designSystem'
+import { makeStyles } from '../theme/ThemeContext'
 import { MIN_PASSPHRASE } from '../services/BackupService'
-
-const Err = ({ text }) => (text ? <Text style={{ color: COLORS.coral, marginBottom: 8 }}>{text}</Text> : null)
 
 /** Passphrase for creating (asks twice) or restoring (once) a backup. */
 export const PassphraseSheet = ({ mode, onClose, onSubmit }) => {
+  const styles = useStyles()
   const creating = mode === 'create'
   const [pass, setPass] = useState('')
   const [again, setAgain] = useState('')
@@ -33,16 +32,23 @@ export const PassphraseSheet = ({ mode, onClose, onSubmit }) => {
 
   return (
     <Sheet visible onClose={busy ? () => {} : onClose} title={creating ? 'Encrypt your backup' : 'Restore backup'}>
-      <Text style={{ color: COLORS.textSecondary, fontSize: 12, marginBottom: 12 }}>
+      <Text style={styles.hint}>
         {creating
           ? 'Your data is encrypted on this phone with this passphrase before it is saved. Nobody, including us, can open the file without it, and it cannot be recovered if you forget it.'
           : 'Enter the passphrase you chose when you made the backup. Restoring replaces everything currently in the app.'}
       </Text>
-      <Field label="Passphrase" value={pass} onChangeText={setPass} secureTextEntry autoCapitalize="none" style={{ marginBottom: 12 }} />
-      {creating ? <Field label="Repeat passphrase" value={again} onChangeText={setAgain} secureTextEntry autoCapitalize="none" style={{ marginBottom: 12 }} /> : null}
-      <Err text={error} />
+      <Field label="Passphrase" value={pass} onChangeText={setPass} secureTextEntry autoCapitalize="none" style={styles.field} />
+      {creating ? <Field label="Repeat passphrase" value={again} onChangeText={setAgain} secureTextEntry autoCapitalize="none" style={styles.field} /> : null}
+      {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
       <Button title={busy ? 'Working… this can take a few seconds' : creating ? 'Create backup' : 'Restore'} onPress={submit} disabled={busy} />
-      <Button title="Cancel" variant="ghost" onPress={onClose} disabled={busy} style={{ marginTop: 4 }} />
+      <Button title="Cancel" variant="ghost" onPress={onClose} disabled={busy} style={styles.cancel} />
     </Sheet>
   )
 }
+
+const useStyles = makeStyles(({ colors, spacing, type }) => ({
+  hint: { ...type.body, color: colors.mute, marginBottom: spacing.md },
+  field: { marginBottom: spacing.md },
+  error: { ...type.bodyBold, color: colors.alert, marginBottom: spacing.sm },
+  cancel: { marginTop: spacing.xs },
+}))

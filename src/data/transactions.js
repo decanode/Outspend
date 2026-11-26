@@ -41,6 +41,8 @@ export const createTransaction = (fields) =>
       tx.tags = fields.tags || null
       tx.transfer = fields.transfer || null
       tx.currency = fields.currency || null
+      tx.payment_mode = fields.payment_mode || null
+      tx.to_account_id = fields.to_account_id || null
       tx.created_at = now
       tx.updated_at = now
     })

@@ -28,4 +28,10 @@ export default class Transaction extends Model {
   @field('currency') currency
   @field('created_at') created_at
   @field('updated_at') updated_at
+  @field('to_account_id') to_account_id
+  @field('cash_rule') cash_rule
+  @field('dup_state') dup_state
+  @field('dup_of') dup_of
+  @field('sms_sender') sms_sender
+  @field('captured_via') captured_via
 }

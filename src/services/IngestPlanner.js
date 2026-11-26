@@ -2,6 +2,8 @@ import { analyzeSms } from './RegexEngine'
 import { smsExternalId } from '../utils/hash'
 import { categorize } from './RuleEngine'
 import { looksLikeTransfer } from './TransferDetector'
+import { POCKET, CASH_MERCHANT, isCashWithdrawal, isCashReversal, isCashMove } from './CashPocket'
+import { findDoubleMessage } from './DuplicateGuard'
 import { homeCurrency } from '../regions'
 
 export const DEDUPE_WINDOW_MS = 2 * 60 * 60 * 1000
@@ -15,7 +17,12 @@ const MERGEABLE_SOURCES = ['MANUAL', 'VOICE']
  * caller commit everything in a single batch.
  *
  * ctx = { rules, accounts, cards, existing }
- *   existing: [{ id, external_id, amount, type, timestamp, source, merchant }]
+ *   existing: [{ id, external_id, amount, type, timestamp, source, merchant, ... }] (stored rows)
+ * A message may carry via: 'LIVE' | 'INBOX' (how it reached the app).
+ *
+ * Cash withdrawals are drafted as transfers with to_account_id = POCKET (the caller picks the account).
+ * A second message for a payment already seen is drafted too: hidden (is_deleted, dup_state MERGED)
+ * on strong evidence, otherwise counted and flagged dup_state SUSPECT.
  *
  * Returns { creates: [draft], updates: [{ id, patch }], skipped: n, skippedDetails: [...] }
  * skippedDetails lists messages that mention money but were not turned into a transaction (with the
@@ -59,18 +66,29 @@ export const planIngest = (messages, ctx) => {
     if (seenExternal.has(parsed.external_id)) { skipped++; continue }
 
     const cat = categorize(parsed, rules)
+    const via = msg.shared ? 'SHARED' : msg.via || null
+    const withdrawal = isCashWithdrawal(parsed)
+    const sender = msg.shared ? null : msg.sender // a shared text has no real sender
     const card = parsed.last4 ? cards.find(c => c.last4 && c.last4 === parsed.last4) : null
     const account = !card && parsed.last4 ? accounts.find(a => a.last4 && a.last4 === parsed.last4) : null
 
+    const foreign = parsed.currency && parsed.currency !== homeCurrency() ? parsed.currency : null
+    const repeat = findDoubleMessage({
+      amount: parsed.amount, type: parsed.type, timestamp: parsed.timestamp, currency: foreign,
+      merchant: cat.merchant, last4: parsed.last4, raw_text: parsed.raw_text, sms_sender: sender, captured_via: via,
+    }, existing)
+
     // Smart merge: a manual/voice entry for the same amount around the same time
     // is the same purchase. Upgrade it instead of creating a duplicate.
-    if (parsed.type === 'DEBIT') {
+    // A cash payment has no bank message, and a withdrawal message only matches a hand-entered withdrawal.
+    if (parsed.type === 'DEBIT' && !(repeat && repeat.level === 'SAME')) {
       const match = existing.find(e =>
         MERGEABLE_SOURCES.includes(e.source) &&
         !mergedIds.has(e.id) &&
         !e.is_deleted &&
         e.type === 'DEBIT' &&
         e.amount === parsed.amount &&
+        (withdrawal ? !!e.to_account_id : !e.to_account_id && !isCashEntry(e, accounts)) &&
         Math.abs(e.timestamp - parsed.timestamp) <= DEDUPE_WINDOW_MS
       )
       if (match) {
@@ -82,11 +100,18 @@ export const planIngest = (messages, ctx) => {
           external_id: parsed.external_id,
           last4: parsed.last4,
           payment_mode: parsed.payment_mode,
+          sms_sender: sender,
+          captured_via: via,
         }
+        if (!match.account_id && !match.card_id) {
+          if (card) patch.card_id = card.id
+          if (account) patch.account_id = account.id
+        }
+        if (repeat) Object.assign(patch, { dup_state: 'SUSPECT', dup_of: repeat.target.id })
         if (parsed.merchant !== 'Unknown Vendor') patch.merchant = cat.merchant
         if (cat.category) patch.category = cat.category
         updates.push({ id: match.id, patch })
-        match.source = 'VERIFIED_SMS'
+        Object.assign(match, patch) // later messages in this batch compare against the upgraded row
         continue
       }
     }
@@ -106,20 +131,56 @@ export const planIngest = (messages, ctx) => {
       merchant_rule_id: cat.merchant_rule_id,
       last4: parsed.last4,
       payment_mode: parsed.payment_mode,
-      currency: parsed.currency && parsed.currency !== homeCurrency() ? parsed.currency : null,
+      currency: foreign,
       account_id: account ? account.id : null,
       card_id: card ? card.id : null,
       linked_transaction_id: null,
       transfer: looksLikeTransfer(`${parsed.merchant} ${parsed.raw_text}`) ? 'AUTO' : null,
+      to_account_id: null,
+      sms_sender: sender,
+      captured_via: via,
+      is_deleted: false,
+      dup_state: null,
+      dup_of: null,
+    }
+
+    if (withdrawal) {
+      draft.transfer = 'AUTO'
+      draft.to_account_id = foreign ? null : POCKET // foreign cash is not home-currency cash
+      if (!cat.merchant_rule_id) draft.merchant = CASH_MERCHANT
+      draft.needs_review = false
     }
 
     if (parsed.type === 'REFUND') {
-      const original = findRefundTarget(draft, existing, creates)
+      const reversal = isCashReversal(parsed)
+      // Only a cash reversal may point at a withdrawal; a shop refund never does.
+      const pool = [...existing.filter(e => !e.id.startsWith('tmp_')), ...creates.map(d => ({ ...d, id: d.tempId }))]
+      const original = reversal
+        ? findRefundTarget({ ...draft, merchant: null }, pool.filter(e => isCashWithdrawal(e) || (e.type === 'DEBIT' && isCashMove(e))))
+        : findRefundTarget(draft, pool.filter(e => !isCashMove(e)))
+      if (reversal && (!original || isCashMove(original))) {
+        // Cash going back to the bank is not negative spending.
+        draft.transfer = 'AUTO'
+        draft.to_account_id = original && !foreign ? original.to_account_id : null
+        draft.needs_review = false
+      }
       if (original) {
         draft.linked_transaction_id = original.id || original.tempId
         if (!draft.category) draft.category = original.category || null
         draft.account_id = draft.account_id || original.account_id || null
         draft.card_id = draft.card_id || original.card_id || null
+      }
+    }
+
+    if (repeat) {
+      draft.dup_of = repeat.target.id
+      if (repeat.level === 'SAME') {
+        draft.dup_state = 'MERGED'
+        draft.is_deleted = true
+        draft.needs_review = false
+        fillBlanks(repeat.target, draft, creates, updates)
+      } else {
+        draft.dup_state = 'SUSPECT'
       }
     }
 
@@ -129,6 +190,31 @@ export const planIngest = (messages, ctx) => {
   }
 
   return { creates, updates, skipped, skippedDetails }
+}
+
+const isCashEntry = (t, accounts) =>
+  t.payment_mode === 'CASH' || accounts.some(a => a.id === t.account_id && a.type === 'CASH')
+
+/** When a second message is hidden, keep what only it knew: the payee and which account or card paid. */
+const fillBlanks = (target, extra, creates, updates) => {
+  if (target.is_deleted) return
+  const patch = {}
+  const unnamed = !target.merchant || target.merchant === 'Unknown Vendor'
+  if (unnamed && extra.merchant && extra.merchant !== 'Unknown Vendor') {
+    patch.merchant = extra.merchant
+    patch.needs_review = false
+    if (!target.category && extra.category) patch.category = extra.category
+  }
+  if (!target.account_id && !target.card_id) {
+    if (extra.card_id) patch.card_id = extra.card_id
+    if (extra.account_id) patch.account_id = extra.account_id
+  }
+  if (!target.last4 && extra.last4) patch.last4 = extra.last4
+  if (!Object.keys(patch).length) return
+  Object.assign(target, patch)
+  const draft = creates.find(d => d.tempId === target.id)
+  if (draft) Object.assign(draft, patch)
+  else updates.push({ id: target.id, patch })
 }
 
 const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '')

@@ -11,3 +11,6 @@ AppRegistry.registerHeadlessTask('SmsReceivedTask', () => require('./src/service
 // It also ensures that whether you load the app in Expo Go or in a native build,
 // the environment is set up appropriately
 registerRootComponent(App);
+
+// Finish or undo a restore that was interrupted, and clear temporary backup files.
+require('./src/services/BackupService').cleanupBackupLeftovers().catch((e) => console.error('Backup cleanup failed', e));

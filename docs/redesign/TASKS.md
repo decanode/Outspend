@@ -1,0 +1,33 @@
+# Task plan
+
+Tasks in the same wave own different files and may run in parallel. Only the lead edits this file.
+Model: `sonnet` by default; `haiku` for mechanical checks. The lead reviews each result before the next wave.
+
+| Wave | ID | Task | Owns | Needs | DESIGN.md sections |
+|---|---|---|---|---|---|
+| 1 | T1 | UI foundation: theme tokens + light/dark/system hook, bundled fonts, base components (restyle `ui.js`, keep its exports working), 3 tabs + add button shell using existing screens, contrast unit test | `src/theme/`, `src/components/ui.js`, new `src/components/kit/`, `App.js`, `app.json`, android theme/colors resources, `package.json` | - | 2,3,4 |
+| 1 | T2 | Trust fixes F1, F2; investigate F3 (report only) | `VoiceService.js`, `Backup.js`, `BackupService.js`, `BackupCrypto.js`, their tests | - | 6 (F rows) |
+| 2 | T3 | Money correctness N6, N7, N8, N9 (additive migration only) | `src/db/`, `src/data/`, parser/ingest/analytics/transfer services, tests | T2 | 6 |
+| 2 | T4 | Daily logic N1-N5 (pure services + tests) | new files in `src/services/` | - | 6 |
+| 3 | T5 | Today + Sort | `Dashboard.js` or new Today/Sort screens | T1,T4 | 2,3,5.1,5.2,7 |
+| 3 | T6 | Activity List + Insights + Story | `Ledger.js`, `Analytics.js` screen, `charts.js`, new Story | T1,T4 | 2,3,5.3-5.5,7 |
+| 3 | T7 | Money | `Accounts.js`, `Plan.js`, new Money screen, `AccountForms.js`, `PlanForms.js` | T1,T3 | 2,3,5.6,7 |
+| 4 | T8 | Quick add + payment detail | `TransactionForm.js`, `TransactionDetail.js`, `CategoryPicker.js`, `SplitSheet.js` | T5-T7 | 5.7,5.8 |
+| 4 | T9 | Settings, onboarding, lock, paywall, remaining sheets and screens | the rest of `src/screens/`, `src/components/` | T5-T7 | 5.9,5.10 |
+| 5 | T10 | Motion + haptics, accessibility pass | cross-cutting (runs alone) | T8,T9 | 2 |
+| 5 | T11 | QA: parity table, hard-coded colors, tests, lint, Android build | read-only + `ISSUES.md` | T10 | 7 |
+
+Shared-file rule: `App.js` and `package.json` belong to T1 in wave 1. Later tasks that need to register a screen edit only their own lines in `App.js`.
+
+## Added after wave 2 review (lead)
+- T5 (Sort): also show payments flagged `dup_state SUSPECT` and let the user keep both or mark as duplicate (see "T3 API for screens").
+- T6 (Activity): a way to see and restore hidden duplicate messages (`dup_state MERGED`); cash moves labelled "not spending".
+- T7 (Money): cash pocket (count, adjust, undo), balance check match/gap, `observeBalanceMovements()` and `netWorth()`, card dues marked as estimate when no due was stated, review of old ATM rows with undo (I-T3-1).
+- T5 (Today): show `flags.salaryLate` with the planning window used.
+- T12 (after wave 3, money fixes): I-T3-2, I-T3-3.
+
+## Release (lead, after T5-T10 and T12; T11 dropped per D7)
+- R1: build a release APK signed with a new release key (not the debug key, I-8), keys and passwords kept outside the repo and OneDrive; `enforcePaywall` stays false (no Play product yet); internet permission unchanged (owner decision pending); install with adb. Do not launch or test the app. Never uninstall an existing app without asking the owner.
+- T8 also: I-T5-1 and the T8 half of I-T6-1 (theme sheets), cash payments via recordCashPayment, cash withdrawal entry.
+- T9 also: I-L-1, I-L-2, theme switch, reduce motion in the shared Sheet.
+- T12 also: I-T4-1, I-T7-2, I-T6-2.

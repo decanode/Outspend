@@ -19,12 +19,15 @@ export const DEFAULT_SETTINGS = {
   region: null, // country preset id (null = guess from the phone until chosen)
   currency: null, // only used for the "Other country" preset
   numberStyle: 'AUTO', // AUTO = follow the country; IN = 12,34,567; INTL = 1,234,567
+  cashPocketId: null, // the cash account ATM withdrawals go into (null = the oldest cash account)
   salarySource: null, // { key, merchant } once the user confirms who pays their salary: cycles start at those credits
   salaryDismissed: [], // merchant keys the user said are NOT salary
   salaryNudgedMonth: null, // 'YYYY-MM' of the last "has your salary arrived?" nudge
   alertsAnomaly: true, // unusual-spend and duplicate-charge alerts
   alertsBudget: true, // budget threshold alerts
   budgetAlerts: {}, // `${periodStart}:${budgetId}` -> level already notified
+  themePreference: 'system', // 'system' | 'light' | 'dark'
+  haptics: true, // a light vibration after saving, sorting, deleting and settling
 }
 
 let cache = null

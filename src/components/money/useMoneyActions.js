@@ -1,0 +1,213 @@
+// Every Money-tab write: confirmation first, then Undo where the data API can put things back.
+import { useCallback, useState } from 'react'
+import { Alert } from 'react-native'
+import { updateAccount, reconcileAccount, deleteAccount, setCardDue, clearCardDue, recordCardPayment, deleteCard } from '../../data/accounts'
+import { adjustCashPocket, undoCashAdjustment, recordCashWithdrawal, assignWithdrawalSource, applyAtmHistory, undoAtmHistory, setCashPocket } from '../../data/cash'
+import { acceptStatedBalance, undoAcceptedBalance } from '../../data/balances'
+import { createSubscription, updateSubscription, deleteSubscription } from '../../data/subscriptions'
+import { deleteBudget } from '../../data/budgets'
+import { updateGoal, addToGoal, deleteGoal } from '../../data/goals'
+import { settlePerson } from '../../data/splits'
+import { softDeleteTransaction } from '../../data/transactions'
+import { scheduleSubscriptionReminder, cancelSubscriptionReminder, initNotifications } from '../../services/NotificationService'
+import { getSettings, updateSettings } from '../../services/Settings'
+import { afterChange } from '../../services/PostChange'
+import { signedMoney } from '../../services/MoneyView'
+import { formatMoney } from '../../regions'
+import { buzz } from '../../services/Haptics'
+
+const refresh = () => afterChange().catch(() => {})
+
+const failed = (e) => {
+  console.error('Money action failed', e)
+  Alert.alert('Something went wrong', 'The change may not have been saved. Check the figures and try again.')
+}
+
+const run = async (work) => {
+  try { await work() } catch (e) { failed(e) }
+}
+
+const confirm = (title, message, action, onPress, style) =>
+  Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: action, style, onPress: () => run(onPress) },
+  ])
+
+const withReminder = async (sub) => {
+  if (await initNotifications()) await scheduleSubscriptionReminder(sub)
+}
+
+/** reload: re-reads what is not observed (settings, balance checks, suggestions, old ATM rows). */
+export default function useMoneyActions({ close, reload }) {
+  const [undoState, setUndo] = useState(null) // { id, message, undo }
+
+  const offerUndo = useCallback((message, undo) => setUndo({ id: Date.now(), message, undo }), [])
+  const dismissUndo = useCallback(() => setUndo(null), [])
+  const undoLast = () => {
+    const last = undoState
+    setUndo(null)
+    if (last) run(async () => { await last.undo(); reload() })
+  }
+
+  const finish = (message, undo) => {
+    buzz()
+    close()
+    reload()
+    offerUndo(message, undo)
+  }
+
+  const setBalance = (account, value, clear) => run(async () => {
+    const previous = { balance: account.balance, last_reconciled_at: account.last_reconciled_at }
+    await reconcileAccount(account, value)
+    clear()
+    finish(`${account.name} balance updated`, () => updateAccount(account, previous))
+  })
+
+  const countCash = (value, countGapAsSpend, clear) => run(async () => {
+    const result = await adjustCashPocket(value, { countGapAsSpend })
+    if (result.spendTxId) await refresh()
+    clear()
+    finish('Cash count saved', async () => {
+      await undoCashAdjustment(result)
+      if (result.spendTxId) await refresh()
+    })
+  })
+
+  /** balance = what the app shows now. Only the cash pocket can record a shortfall as spending. */
+  const adjust = ({ account, balance, isPocket }, value, clear) => {
+    const question = `Set ${account.name} to ${signedMoney(value)}? Future transactions will be counted from now.`
+    if (!isPocket) return confirm(account.type === 'CASH' ? 'Save cash count' : 'Reconcile balance', question, 'Update', () => setBalance(account, value, clear))
+    confirmCount(value, balance, clear)
+  }
+
+  const confirmCount = (value, balance, clear = () => {}) => {
+    const missing = Math.round((balance - value) * 100) / 100
+    if (missing <= 0) return confirm('Save cash count', `Set your cash to ${formatMoney(value)}? Future transactions will be counted from now.`, 'Update', () => countCash(value, false, clear))
+    Alert.alert('Save cash count', `You have ${formatMoney(missing)} less than the app expected. Save the difference as cash spending too?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Only update cash', onPress: () => countCash(value, false, clear) },
+      { text: 'Count as spending', onPress: () => countCash(value, true, clear) },
+    ])
+  }
+
+  const acceptBankFigure = ({ account, check }) =>
+    confirm('Use bank figure', `Set ${account.name} to ${signedMoney(check.stated)} as of that message? Later payments still apply.`, 'Update', async () => {
+      const data = await acceptStatedBalance(account.id)
+      if (!data) { reload(); return Alert.alert('Nothing to change', 'The balance no longer differs from the bank message.') }
+      finish(`${account.name} matches the bank figure`, () => undoAcceptedBalance(data))
+    })
+
+  const choosePocket = (account) => run(async () => {
+    const previous = (await getSettings()).cashPocketId
+    await setCashPocket(account.id)
+    finish(`ATM withdrawals now go into ${account.name}`, () => setCashPocket(previous))
+  })
+
+  const saveWithdrawal = ({ amount, fromAccountId }) =>
+    confirm('Record ATM withdrawal', `Move ${formatMoney(amount)} into your cash pocket? It does not count as spending.`, 'Record', async () => {
+      const tx = await recordCashWithdrawal({ amount, fromAccountId })
+      await refresh()
+      finish('Withdrawal recorded', async () => { await softDeleteTransaction(tx); await refresh() })
+    })
+
+  const assignSource = (tx, account) => run(async () => {
+    await assignWithdrawalSource(tx.id, account.id)
+    await refresh()
+    finish(`Cash taken from ${account.name}`, async () => { await assignWithdrawalSource(tx.id, null); await refresh() })
+  })
+
+  const applyAtm = (ids) =>
+    confirm('Treat as cash moves', `${ids.length} old withdrawal${ids.length === 1 ? '' : 's'} will stop counting as spending. Past totals will change.`, 'Apply', async () => {
+      const changed = await applyAtmHistory(ids)
+      await refresh()
+      finish(`${changed} changed to cash moves`, async () => { await undoAtmHistory(ids); await refresh() })
+    })
+
+  const undoAtm = (ids) =>
+    confirm('Undo cash moves', ids ? 'This withdrawal will count as spending again.' : 'All of these will count as spending again.', 'Undo', async () => {
+      await undoAtmHistory(ids)
+      await refresh()
+      reload()
+    })
+
+  const setDue = (card, value) =>
+    confirm('Set amount owed', `Set what you owe on ${card.name} to ${signedMoney(value)} as of now?`, 'Update', async () => {
+      const previous = { opening_due: card.opening_due, opening_due_at: card.opening_due_at }
+      await setCardDue(card, value)
+      finish('Amount owed updated', () => clearCardDue(card, previous))
+    })
+
+  const backToEstimate = (card) =>
+    confirm('Go back to the estimate', 'The amount you entered is removed and the due is estimated from your messages.', 'Use estimate', async () => {
+      const previous = { opening_due: card.opening_due, opening_due_at: card.opening_due_at }
+      await clearCardDue(card)
+      finish('Showing the estimate', () => clearCardDue(card, previous))
+    })
+
+  const cardPayment = (card, amount) =>
+    confirm('Record payment', `Record a ${formatMoney(amount)} bill payment on ${card.name}?`, 'Record', async () => {
+      const tx = await recordCardPayment(card, amount)
+      await refresh()
+      finish('Payment recorded', async () => { await softDeleteTransaction(tx); await refresh() })
+    })
+
+  const confirmDelete = (title, remove, message = 'This cannot be undone. Your transactions are not deleted.') =>
+    confirm(title, message, 'Delete', async () => { close(); await remove(); buzz(); reload() }, 'destructive')
+
+  const removeAccount = (account) => confirmDelete('Delete account?', () => deleteAccount(account))
+  const removeCard = (card) => confirmDelete('Delete card?', () => deleteCard(card))
+  const removeSubscription = (sub) => confirmDelete('Delete subscription?', async () => {
+    await cancelSubscriptionReminder(sub)
+    await deleteSubscription(sub)
+  })
+  const removeBudget = (budget) => confirmDelete('Delete budget?', async () => { await deleteBudget(budget); await refresh() }, 'This cannot be undone.')
+  const removeGoal = (goal) => confirmDelete('Delete goal?', () => deleteGoal(goal), 'This cannot be undone.')
+
+  const goalMoney = (goal, amount) => run(async () => {
+    const previous = { saved_amount: goal.saved_amount }
+    await addToGoal(goal, amount)
+    buzz() // also the tap for a goal reached: reaching it is always one of these saves
+    offerUndo(`${goal.name} updated`, () => updateGoal(goal, previous))
+  })
+
+  const settle = (p) =>
+    confirm(`Settle with ${p.person}?`, `Mark ${p.amountText} (${p.countText}) as received.`, 'Mark settled', async () => { await settlePerson(p.person); buzz() })
+
+  const toggleSubscription = (sub) => run(async () => {
+    await updateSubscription(sub, { is_active: !sub.is_active })
+    await scheduleSubscriptionReminder(sub)
+  })
+
+  const saveSubscription = (editing, values) => run(async () => {
+    if (editing) {
+      await updateSubscription(editing, { ...values, merchant: values.name })
+      await withReminder(editing)
+    } else {
+      await withReminder(await createSubscription({ ...values, merchant: values.name }))
+    }
+    buzz()
+    reload()
+  })
+
+  const trackSuggestion = (s) => run(async () => {
+    const sub = await createSubscription({
+      name: s.merchant, merchant: s.merchant, amount: s.amount, billing_cycle: s.cycle,
+      next_billing_date: s.nextDate, detected_from_tx_id: s.txId,
+    })
+    await withReminder(sub)
+    reload()
+  })
+
+  const dismissSuggestion = (s) => run(async () => {
+    const settings = await getSettings()
+    await updateSettings({ dismissedSubscriptions: [...settings.dismissedSubscriptions, s.key] })
+    reload()
+  })
+
+  return {
+    undoState, dismissUndo, undoLast, run, refresh,
+    adjust, confirmCount, acceptBankFigure, choosePocket, saveWithdrawal, assignSource, applyAtm, undoAtm,
+    setDue, backToEstimate, cardPayment, removeAccount, removeCard, removeSubscription, removeBudget, removeGoal,
+    goalMoney, settle, toggleSubscription, saveSubscription, trackSuggestion, dismissSuggestion,
+  }
+}

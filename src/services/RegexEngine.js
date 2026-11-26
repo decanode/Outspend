@@ -30,6 +30,25 @@ const REJECTS = [
   { reason: 'reminder', soft: true, re: /\b(?:is due|payment due|minimum amount due|due date|due on|autopay.*(?:scheduled|registered))\b/i },
 ]
 
+// A failed payment adds nothing, unless the bank says the money has already come back.
+const RETURNED = [
+  /\b(?:has been|have been|had been|was|were|is|got|stands)\s+(?:successfully\s+)?(?:reversed|refunded|credited back)\b/i,
+  /\b(?:reversed|refunded|credited back)\s+(?:back\s+)?(?:to|into|in)\s+(?:your\s+|ur\s+|the\s+)?(?:[a-z]+\s+){0,2}?(?:a\/c|ac|acct|account|card|wallet)\b/i,
+]
+// A promise, a condition, a question or a "not" in the same sentence leaves it in doubt.
+const NOT_YET = /\b(?:will|shall|would|may|might|can|could|should|to be|going to|if|in case|unless|not|yet|being|initiated|expected|request(?:ed)?|within|pending|soon|please|kindly|to get|claim)\b|n't\b|\?/i
+const SENTENCE_BREAK = /(?<!\b(?:rs|no|ac|acct))(?:[.!;]\s+|(?<=\?)\s*)/i
+
+/** True only when the text clearly says the money is back, and names no second, different amount. */
+const saysMoneyCameBack = (text, c, region) => {
+  const sentences = text.split(SENTENCE_BREAK)
+  if (!sentences.some(s => RETURNED.some(re => re.test(s)) && !NOT_YET.test(s))) return false
+  // "If not reversed, call us" or "it will be reversed" anywhere takes the certainty away.
+  if (sentences.some(s => /\b(?:revers|refund|credited back)/i.test(s) && NOT_YET.test(s))) return false
+  const amounts = [...text.matchAll(new RegExp(c.prefix.source, 'ig'))].map(m => parseNumber(m[2], region.decimal))
+  return new Set(amounts).size <= 1
+}
+
 const COMPLETED = /\b(?:successful(?:ly)?|received|paid|debited|credited|processed|thank you|has been (?:paid|credited|debited))\b/i
 
 const wordsRe = (words) => new RegExp(`\\b(?:${words.map(escapeRe).join('|')})\\b`, 'i')
@@ -55,6 +74,10 @@ const compile = (region) => {
     prefix: new RegExp(`(?<![A-Za-z0-9])(${tokenPattern})\\s?(${num})`, 'i'),
     suffix: new RegExp(`(${num})\\s?(${CODE_PATTERN})\\b`, 'i'),
     balance: new RegExp(`(?:avl|avail(?:able)?|total|closing|clear|current|ledger)\\.?\\s*(?:bal(?:ance)?)\\.?\\s*(?:is|:|-)?\\s*(?:(?:${tokenPattern})\\s?)?(?:${num})(?:\\s?(?:${CODE_PATTERN})\\b)?`, 'i'),
+    stated: new RegExp(
+      `\\b((?:(?:avl|avbl|avail(?:able)?|a\\/c|ac|acct|account|updated|total|closing|clear|current|ledger|new|net)\\.?\\s*)*)bal(?:ance)?\\b\\.?` +
+      `(?:\\s+(?:in|of)\\s+(?:your\\s+)?(?:a\\/c|ac|acct|account)(?:\\s*no\\.?)?\\s*[x*]*\\d+)?` +
+      `\\s*(?:is\\b)?\\s*(?:[:=]|-\\s)?\\s*(-\\s?)?(?:(${tokenPattern})\\s?)?(-\\s?)?(${num})(?!\\d|[-/.:]\\d)(?:\\s?(${CODE_PATTERN})\\b)?(\\s*dr\\b)?`, 'ig'),
     bare: new RegExp(`(?:debited|credited|spent|paid|sent|received|withdrawn)\\s+(?:by|with|for|of)?\\s*(${num})`, 'i'),
     currencyStart: new RegExp(`^(?:${tokenPattern})(?![A-Za-z])`, 'i'),
     debit: wordsRe([...BASE.debit, ...(extras.debit || [])]),
@@ -141,6 +164,30 @@ const matchAmount = (text, c, region) => {
   return null
 }
 
+// Words that turn "balance" into something other than the money in this account.
+const NOT_ACCOUNT_BALANCE = /\b(?:min(?:imum)?|outstanding|rewards?|points?|loan|due|overdue|credit|opening|previous|average|monthly|required|maintain|card)\b[\s.:-]{0,5}$/i
+
+/**
+ * The account balance a message states, in the home currency, or null. Cautious on purpose: no
+ * negative or overdrawn figures, no limits or dues, and nothing when two figures disagree. A figure
+ * with no currency counts only after "available".
+ */
+export const extractStatedBalance = (body, region = getRegion()) => {
+  if (!body) return null
+  const c = compile(region)
+  const values = new Set()
+  for (const m of body.matchAll(c.stated)) {
+    const [, qualifier, sign1, token, sign2, figure, code, overdrawn] = m
+    if (NOT_ACCOUNT_BALANCE.test(body.slice(Math.max(0, m.index - 25), m.index))) continue
+    if (!token && !code && !/av(?:b?l|ail)/i.test(qualifier)) continue
+    if (sign1 || sign2 || overdrawn) return null
+    const currency = token ? tokenToCurrency(token, region.currency) : code ? code.toUpperCase() : region.currency
+    if (currency !== region.currency) continue
+    values.add(parseNumber(figure, region.decimal))
+  }
+  return values.size === 1 ? [...values][0] : null
+}
+
 const SALARY_INFLOW = /\b(?:salary|payroll|neft credit|imps credit|(?:transferred|trf)\s+(?:to|into|in)\s+(?:your|ur|the)\b|(?:to|in|into)\s+your\s+(?:a\/c|ac|account))/i
 
 /**
@@ -164,8 +211,11 @@ export const analyzeSms = (sender, body, timestamp, region = getRegion(), option
   const hint = found && found.amount > 0 ? { amount: found.amount, currency: found.currency } : {}
 
   const completed = COMPLETED.test(body.replace(/will be debited/gi, ' '))
+  let returned = false
   for (const r of c.reject) {
-    if (r.re.test(body) && !(r.soft && completed)) return { reject: r.reason, ...hint }
+    if (!r.re.test(body) || (r.soft && completed)) continue
+    if (r.reason !== 'failed' || !saysMoneyCameBack(withoutBalance, c, region)) return { reject: r.reason, ...hint }
+    returned = true
   }
   if (!found || !(found.amount > 0)) return { reject: 'no_amount' }
 
@@ -174,7 +224,9 @@ export const analyzeSms = (sender, body, timestamp, region = getRegion(), option
   const hasRefundWord = c.refund.test(withoutBalance)
 
   let type = null
-  if (hasRefundWord && (creditIdx !== -1 || /refund|reversal|reversed/i.test(withoutBalance))) {
+  if (returned) {
+    type = 'REFUND'
+  } else if (hasRefundWord && (creditIdx !== -1 || /refund|reversal|reversed/i.test(withoutBalance))) {
     type = 'REFUND'
   } else if (debitIdx !== -1 && (creditIdx === -1 || debitIdx < creditIdx)) {
     type = 'DEBIT'

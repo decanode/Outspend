@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 4,
+  version: 5,
   tables: [
     tableSchema({
       name: 'transactions',
@@ -30,6 +30,12 @@ export default appSchema({
         { name: 'currency', type: 'string', isOptional: true }, // ISO code when NOT the home currency (null = home)
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
+        { name: 'to_account_id', type: 'string', isOptional: true }, // cash account that receives a withdrawal
+        { name: 'cash_rule', type: 'string', isOptional: true }, // HISTORY = the user applied the cash rule to an old row
+        { name: 'dup_state', type: 'string', isOptional: true }, // SUSPECT | MERGED (hidden) | KEPT (user: both real)
+        { name: 'dup_of', type: 'string', isOptional: true }, // the payment this may repeat
+        { name: 'sms_sender', type: 'string', isOptional: true },
+        { name: 'captured_via', type: 'string', isOptional: true }, // LIVE | INBOX | SHARED
       ]
     }),
     tableSchema({
@@ -48,6 +54,8 @@ export default appSchema({
         { name: 'current_spend', type: 'number' },
         { name: 'last4', type: 'string', isOptional: true },
         { name: 'billing_day', type: 'number', isOptional: true }, // day of month the cycle starts
+        { name: 'opening_due', type: 'number', isOptional: true }, // amount owed at opening_due_at (null = not set)
+        { name: 'opening_due_at', type: 'number', isOptional: true },
       ]
     }),
     tableSchema({

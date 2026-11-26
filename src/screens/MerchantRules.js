@@ -1,14 +1,17 @@
 import React, { useState } from 'react'
-import { View, Text, StyleSheet, Modal, Alert, FlatList } from 'react-native'
+import { View, Text, Alert, FlatList } from 'react-native'
 import withObservables from '@nozbe/with-observables'
-import { COLORS, GLASS_STYLES } from '../theme/designSystem'
+import { makeStyles } from '../theme/ThemeContext'
 import { observeRules, updateRule, deleteRule, createRule } from '../data/rules'
 import { Button, Chip, EmptyState, Field, Sheet } from '../components/ui'
+import PageModal from '../components/PageModal'
+import { buzz } from '../services/Haptics'
 import CategoryPicker from '../components/CategoryPicker'
 
 const RuleForm = (props) => (props.visible ? <RuleFormBody {...props} /> : null)
 
 function RuleFormBody({ visible, rule, onClose }) {
+  const styles = useStyles()
   const [pattern, setPattern] = useState(rule ? rule.pattern : '')
   const [merchant, setMerchant] = useState(rule ? rule.mapped_merchant : '')
   const [category, setCategory] = useState(rule ? rule.category : null)
@@ -22,16 +25,17 @@ function RuleFormBody({ visible, rule, onClose }) {
     }
     if (rule) await updateRule(rule, { pattern: pattern.trim(), mapped_merchant: merchant.trim(), category })
     else await createRule({ pattern, mapped_merchant: merchant, category })
+    buzz()
     onClose()
   }
 
   return (
     <Sheet visible={visible} onClose={onClose} title={rule ? 'Edit rule' : 'New rule'}>
-      <Field label="When a message or merchant contains" value={pattern} onChangeText={setPattern} placeholder="chaiwala@ybl" autoCapitalize="none" style={{ marginBottom: 12 }} />
-      <Field label="Name it" value={merchant} onChangeText={setMerchant} placeholder="Chai Point" style={{ marginBottom: 12 }} />
+      <Field label="When a message or merchant contains" value={pattern} onChangeText={setPattern} placeholder="chaiwala@ybl" autoCapitalize="none" style={styles.field} />
+      <Field label="Name it" value={merchant} onChangeText={setMerchant} placeholder="Chai Point" style={styles.field} />
       <Chip label={category || 'Category (optional)'} selected={!!category} onPress={() => setPicking(true)} />
-      {error ? <Text style={{ color: COLORS.coral, marginVertical: 8 }}>{error}</Text> : null}
-      <Button title="Save" onPress={save} style={{ marginTop: 8 }} />
+      {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
+      <Button title="Save" onPress={save} style={styles.save} />
       <Button title="Cancel" variant="ghost" onPress={onClose} />
       <CategoryPicker visible={picking} onClose={() => setPicking(false)} offerApplyAll={false} current={category}
         onSelect={(c) => { setCategory(c); setPicking(false) }} />
@@ -40,51 +44,46 @@ function RuleFormBody({ visible, rule, onClose }) {
 }
 
 function MerchantRules({ rules, onClose }) {
+  const styles = useStyles()
   const [editing, setEditing] = useState(undefined) // undefined: closed, null: new, model: edit
 
   const confirmDelete = (rule) =>
     Alert.alert('Delete rule?', 'Transactions already updated by this rule keep their names.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteRule(rule) },
+      { text: 'Delete', style: 'destructive', onPress: async () => { await deleteRule(rule); buzz() } },
     ])
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View style={styles.container}>
-        <View style={styles.head}>
-          <Text style={styles.header}>Merchant rules</Text>
-          <Text style={styles.link} onPress={onClose}>Close</Text>
-        </View>
-        <FlatList
-          data={rules}
-          keyExtractor={r => r.id}
-          ListEmptyComponent={<EmptyState title="No rules yet" hint='Rules are created when you name an unknown payment on the Home tab, or tap "New rule".' />}
-          renderItem={({ item }) => (
-            <View style={[GLASS_STYLES.card, styles.card]}>
-              <Text style={styles.name}>{item.mapped_merchant}</Text>
-              <Text style={styles.sub}>matches “{item.pattern}”{item.category ? ` → ${item.category}` : ''}</Text>
-              <View style={{ flexDirection: 'row', marginTop: 8 }}>
-                <Button title="Edit" variant="ghost" onPress={() => setEditing(item)} />
-                <Button title="Delete" variant="ghost" onPress={() => confirmDelete(item)} />
-              </View>
+    <PageModal title="Merchant rules" onClose={onClose}>
+      <FlatList
+        data={rules}
+        keyExtractor={r => r.id}
+        ListEmptyComponent={<EmptyState title="No rules yet" hint='Rules are created when you name an unknown payment in Sort, or tap "New rule".' />}
+        renderItem={({ item }) => (
+          <View style={styles.row}>
+            <Text style={styles.name}>{item.mapped_merchant}</Text>
+            <Text style={styles.sub}>matches “{item.pattern}”{item.category ? `, category ${item.category}` : ''}</Text>
+            <View style={styles.actions}>
+              <Button title="Edit" variant="ghost" onPress={() => setEditing(item)} />
+              <Button title="Delete" variant="danger" onPress={() => confirmDelete(item)} />
             </View>
-          )}
-        />
-        <Button title="New rule" onPress={() => setEditing(null)} />
-        <RuleForm visible={editing !== undefined} rule={editing || null} onClose={() => setEditing(undefined)} />
-      </View>
-    </Modal>
+          </View>
+        )}
+      />
+      <Button title="New rule" onPress={() => setEditing(null)} />
+      <RuleForm visible={editing !== undefined} rule={editing || null} onClose={() => setEditing(undefined)} />
+    </PageModal>
   )
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, padding: 16, paddingBottom: 24 },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 32, marginBottom: 16 },
-  header: { color: COLORS.textPrimary, fontSize: 24, fontWeight: 'bold' },
-  link: { color: COLORS.emerald, fontWeight: '600' },
-  card: { marginBottom: 10 },
-  name: { color: COLORS.textPrimary, fontSize: 16, fontWeight: '600' },
-  sub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 4 },
-})
+const useStyles = makeStyles(({ colors, spacing, type }) => ({
+  row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line },
+  name: { ...type.bodyLargeBold, color: colors.ink },
+  sub: { ...type.body, color: colors.mute, marginTop: spacing.xs },
+  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  field: { marginBottom: spacing.md },
+  error: { ...type.bodyBold, color: colors.alert, marginVertical: spacing.sm },
+  save: { marginTop: spacing.sm },
+}))
 
 export default withObservables([], () => ({ rules: observeRules() }))(MerchantRules)
