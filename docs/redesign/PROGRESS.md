@@ -72,3 +72,4 @@ Baseline on 2026-11-26, before changes: 13 suites / 337 tests pass; lint printed
 | 2026-11-27 | I1-I3 | Started | Merge of origin/main in progress on redesign/ios; 3 conflicts |
 | 2026-11-27 | I1-I3 | Built, merge not committed | Conflicts resolved; 1025 tests and lint pass; iOS and Android JS exports succeed; npm ci dry run passes. Not run on a Mac or iPhone; no native build. Open: I-I-4 (auto capture link), I-I-5 (App Group signing) |
 | 2026-11-27 | I1-I3 | Done; lead reran tests (1025 pass) and lint, checked no conflict markers and no android/ changes | Merge committed locally, not pushed. Native iOS build and iPhone behaviour unverified |
+| 2026-11-27 | I4 | Checks passed (1025 tests, lint, iOS JS export, npm ci dry run); pushing redesign/ios | Not built or run on a Mac or iPhone |

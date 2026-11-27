@@ -31,6 +31,7 @@ export default function Onboarding({ onComplete }) {
   const [restoreText, setRestoreText] = useState(null)
   const [pickRegion, setPickRegion] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+  const [gotShortcut, setGotShortcut] = useState(false)
   const [region, setRegionState] = useState(() => getRegion())
 
   const askSms = async () => {
@@ -72,7 +73,9 @@ export default function Onboarding({ onComplete }) {
         {step === 1 && (
           <>
             <Text style={styles.title} accessibilityRole="header">100% private.</Text>
-            <Text style={styles.subtitle}>Outspend never sends your data to any server. All processing happens right here on your phone.</Text>
+            <Text style={styles.subtitle}>
+              {Platform.OS === 'ios' ? 'We never upload your records. Your iPhone backup may include them.' : 'Your records stay on your phone. We never upload them.'}
+            </Text>
             <Text style={styles.note}>
               Country: {region.name} ({currencySymbol(region.currency)} {region.currency})
             </Text>
@@ -84,13 +87,15 @@ export default function Onboarding({ onComplete }) {
         )}
         {step === 2 && Platform.OS === 'ios' && (
           <>
-            <Text style={styles.title} accessibilityRole="header">Add bank messages</Text>
-            <Text style={styles.subtitle}>
-              iPhone does not let any app read your messages. Instead, you copy a bank message and tap Paste in Outspend, and it is added. Nothing leaves your phone.
-            </Text>
-            <Button title="Show me how" onPress={() => setShowHelp(true)} style={styles.full} />
-            {SHORTCUT_URL ? <Button title="Install the shortcut" variant="ghost" onPress={() => Linking.openURL(SHORTCUT_URL)} style={styles.full} /> : null}
-            <Button title="Next" onPress={async () => { await initNotifications().catch(() => {}); setStep(3) }} style={styles.full} />
+            <Text style={styles.title} accessibilityRole="header">{gotShortcut ? 'Added it?' : 'Add the shortcut'}</Text>
+            <Text style={styles.subtitle}>It sends bank messages to Outspend.</Text>
+            {SHORTCUT_URL ? (
+              <Button title={gotShortcut ? 'Get it again' : 'Get the shortcut'} variant={gotShortcut ? 'ghost' : 'primary'} style={styles.full}
+                onPress={() => Linking.openURL(SHORTCUT_URL).then(() => setGotShortcut(true)).catch(() => setShowHelp(true))} />
+            ) : null}
+            <Button title={gotShortcut ? 'Continue' : 'Skip'} variant={gotShortcut ? 'primary' : 'ghost'} style={styles.full}
+              onPress={async () => { await initNotifications().catch(() => {}); setStep(3) }} />
+            <Button title="See the steps" variant="ghost" onPress={() => setShowHelp(true)} style={styles.full} />
           </>
         )}
         {step === 2 && Platform.OS !== 'ios' && (
@@ -114,8 +119,9 @@ export default function Onboarding({ onComplete }) {
         {step === 3 && Platform.OS === 'ios' && (
           <>
             <Text style={styles.title} accessibilityRole="header">You are set</Text>
-            <Text style={styles.subtitle}>Paste your first bank message to see it appear. Copy it in Messages first. You can also add expenses by hand.</Text>
-            <Button title="Paste a bank message" onPress={async () => { await finish(); await pasteAndOffer() }} style={styles.full} />
+            <Text style={styles.subtitle}>Next, create the automation.</Text>
+            <Button title="Create automation" onPress={() => setShowHelp(true)} style={styles.full} />
+            <Button title="Paste a message" variant="ghost" onPress={async () => { await finish(); await pasteAndOffer() }} style={styles.full} />
             <Button title="Let's go" variant="ghost" onPress={finish} style={styles.full} />
           </>
         )}

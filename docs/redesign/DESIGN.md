@@ -207,3 +207,4 @@ Problem: money borrowed, passed to a person, returned and repaid shows as spendi
 - Every full-screen page and sheet can be closed on iPhone without an Android Back button; keyboards never cover fields; safe areas respected.
 - Android behaviour must not change.
 - 2026-11-27, I1-I3 (N17): background captures differ from main in one way: without a bank reference, the same wording again is counted (flagged if within 10 minutes, or already pasted within 2 hours) instead of dropped. iPhone onboarding has a Paste button on its last step. The share-sheet steps are no longer in "Add bank messages" (as in main); the link still works. outspend://capture?auto=1 still adds without asking, as in main (open, ISSUES I-I-4).
+2026-11-27 N17: iPhone entry flow is the "Add to Outspend" shortcut (config SHORTCUT_URL): onboarding and help lead with "Get the shortcut"; Paste stays as the other way. Screen-by-screen steps pending the owner's screenshots.

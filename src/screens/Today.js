@@ -162,11 +162,9 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
 
           {ios ? (
             <View style={styles.prompt}>
-              <Text style={styles.promptTitle} accessibilityRole="header">Add a bank message</Text>
-              <Text style={styles.promptText}>Open the message in Messages, touch and hold it, tap Copy, then come back here and tap Paste.</Text>
               <View style={styles.promptButtons}>
                 <Button title="Paste bank message" onPress={pasteAndOffer} style={styles.flex} />
-                <Button title="How it works" variant="ghost" onPress={() => setShowHelp(true)} />
+                <Button title="Help" variant="ghost" onPress={() => setShowHelp(true)} />
               </View>
             </View>
           ) : null}
