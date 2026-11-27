@@ -341,3 +341,12 @@ Tests: __tests__/incomeCategories.test.js. Schema v8 (additive): transactions.ga
 ## I-O-4 Bottom panels stay above the keyboard (2026-11-27, lead)
 Fix. Before: the shared Sheet avoided the keyboard only on iOS. Now: KeyboardAvoidingView 'padding' on both platforms, and the panel can shrink and scroll in the space left. Files: src/components/ui.js. Not device-verified.
 I-O-4 follow-up (2026-11-27): audited every file with a Field or TextInput. Forms use the shared Sheet (fixed above); Quick add (TransactionForm) and Sort now also use 'padding' on Android instead of 'height'. The Activity search box is at the top of the screen and needs no change. Not device-verified.
+
+## I1-I3 iPhone capture on the redesign (2026-11-27)
+- Merge of origin/main: our screens kept, Dashboard.js stays deleted. Its iPhone Paste card moved to Today; Paste is also in Settings > Capture and on the last iPhone onboarding step. App.js already calls useCaptureLink and usePendingCaptures.
+- Queue (PendingCaptures.js), fix. Before (main): the new queue was moved over a kept processing file (unsaved messages lost); a null result (not set up) still deleted the file; two drains could run at once. After: each queue is renamed to its own batch, a batch is deleted only when every message was saved, nothing rewrites a file, drains and clearing run one at a time, nothing moves before setup, a batch that grew while being read is read again. Region and categories are applied first (background launch).
+- Queued repeats, fix. Before: the id of a shared text depends only on the text, so the same wording from the queue within about 30 days was dropped silently. After (IngestPlanner, queued: true): with a bank reference the text id stays (one payment); without one the id includes the arrival time (a retry still matches). DuplicateGuard flags a repeat within 10 minutes. A queued text already pasted within 2 hours is counted and flagged SUSPECT. Pasting or sharing a text already in adds nothing.
+- Pasted/shared: a possible double now says so after Add; a failed save shows an alert. handleSharedText also checks card limits, as live SMS does.
+- Delete all data clears every capture file (app group and Documents) before and after the wipe. A backup first adds what is queued.
+- iPhone UI: microphone hidden (VOICE_SUPPORTED); an unset optional date shows its own button (the iOS compact picker always shows a date); privacy and lock texts have iPhone wording.
+- Tests: __tests__/iosCapture.test.js.

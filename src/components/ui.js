@@ -84,6 +84,18 @@ export const DateField = ({ label, value, onChange, minimumDate, maximumDate, st
   const pad = (n) => String(n).padStart(2, '0')
   const fmt = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
   if (Platform.OS === 'ios') {
+    // The compact picker always shows a date, so an unset one gets its own button first.
+    if (!parts && placeholder) {
+      return (
+        <View style={style}>
+          {label ? <Text style={styles.label}>{label}</Text> : null}
+          <TouchableOpacity accessibilityRole="button" style={[styles.input, styles.dateRow]} onPress={() => onChange(fmt(current))}>
+            <Text style={styles.dateText}>{placeholder}</Text>
+            <Ionicons name="calendar-outline" size={20} color={colors.mute} />
+          </TouchableOpacity>
+        </View>
+      )
+    }
     return (
       <View style={style}>
         {label ? <Text style={styles.label}>{label}</Text> : null}

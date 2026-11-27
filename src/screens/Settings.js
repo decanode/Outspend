@@ -30,6 +30,8 @@ import HowToCapture from './HowToCapture'
 import { loadSkipped, clearSkipped } from '../services/SkippedLog'
 import { clearWidget } from '../services/WidgetSync'
 import { cancelAllReminders } from '../services/NotificationService'
+import { pasteAndOffer } from '../components/captureFlow'
+import { clearPendingCaptures, drainPendingCaptures } from '../services/PendingCaptures'
 import { useApp } from '../AppContext'
 
 const RANGES = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year']]
@@ -48,11 +50,18 @@ const PAGES = {
 const THEME_OPTIONS = [{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]
 
 // Only statements that hold for this build. The internet permission is still declared (ISSUES.md I-7).
-const PRIVACY_FACTS = [
-  ['Where your data is', 'Your payments, accounts and receipt photos are kept in this app’s storage on this phone. There is no Outspend account to sign in to.'],
+const WHERE_FACT = ['Where your data is', 'Your payments, accounts and receipt photos are kept in this app’s storage on this phone. There is no Outspend account to sign in to.']
+const FILES_FACT = ['Files you share', 'Exports, reports and backups go where you send them from the share sheet. Backups are encrypted with your passphrase. CSV, JSON and PDF files are not encrypted.']
+const PRIVACY_FACTS = Platform.OS === 'ios' ? [
+  WHERE_FACT,
+  ['Bank messages', 'Outspend cannot read your messages. It only gets the ones you paste or share, or that your own Shortcuts automation passes to it. They are read and sorted on this phone. Messages waiting from the automation are kept in a file on this phone until Outspend adds them. The clipboard is read only when you tap Paste.'],
+  FILES_FACT,
+  ['Phone backups', 'Outspend does not keep its data out of iPhone backups. If you back up this iPhone to iCloud or a computer, the backup can include it.'],
+] : [
+  WHERE_FACT,
   ['Bank messages and voice', 'Bank messages are read and sorted on this phone. Voice entry only starts when your phone can recognise speech on the device.'],
   ['Internet permission', 'The Android app still declares the internet permission, so your phone does not block Outspend from going online. We found no web requests in the app’s own screens or logic, but your phone does not enforce that. Subscriptions are handled by Google Play.'],
-  ['Files you share', 'Exports, reports and backups go where you send them from the share sheet. Backups are encrypted with your passphrase. CSV, JSON and PDF files are not encrypted.'],
+  FILES_FACT,
   ['Phone backups', 'Outspend is set to stay out of Android’s automatic app backup.'],
 ]
 
@@ -162,19 +171,22 @@ export default function Settings({ navigation }) {
   })
 
   const deleteEverything = async () => {
+    // iPhone: queued bank messages go first, so none can be added while the rest is erased.
+    const queued = await clearPendingCaptures()
     await wipeAllData()
     // A reminder already scheduled would still name a deleted subscription. Never throws.
     await cancelAllReminders()
     // The database is already empty, so a file that will not delete must not stop the reset.
     let left
     try { left = (await deleteAppFiles()).length > 0 } catch (e) { console.error('Could not delete app files', e); left = true }
-    if (left) {
+    if (left || queued.length) {
       Alert.alert('Some files were not deleted', 'Your records are erased, but some photos or temporary files remain. To remove them, clear Outspend’s storage in your phone’s settings.')
     }
     await resetSettings()
     // After the reset: an incoming SMS is now ignored, so nothing can write these again.
     await clearSkipped()
     await clearWidget()
+    await clearPendingCaptures() // anything the iPhone action queued while this ran
     await restartOnboarding()
   }
 
@@ -203,7 +215,7 @@ export default function Settings({ navigation }) {
     if (on) {
       const r = await enableLock()
       if (r === 'no_device_lock') {
-        Alert.alert('Set a screen lock first', "Outspend uses your phone's own screen lock. Set a PIN, pattern, password or fingerprint in your phone's Settings, then turn this on.")
+        Alert.alert('Set a screen lock first', `Outspend uses your phone's own screen lock. Set ${ios ? 'a passcode, Face ID or Touch ID' : 'a PIN, pattern, password or fingerprint'} in your phone's Settings, then turn this on.`)
       }
     } else if (!(await disableLock())) {
       Alert.alert('Still locked', 'Confirm with your phone lock to turn the app lock off.')
@@ -252,9 +264,12 @@ export default function Settings({ navigation }) {
             <Text style={styles.hint}>History starts: {settings && settings.onboardingStartDate ? formatDate(settings.onboardingStartDate) : 'not set'}</Text>
           </View>
         )}
-        {ios
-          ? <NavRow icon="help-circle-outline" title="How to add bank messages" onPress={() => setShowHelp(true)} />
-          : <NavRow icon="sync-outline" title="Sync SMS now" onPress={resync} />}
+        {ios ? (
+          <>
+            <NavRow icon="clipboard-outline" title="Paste a bank message" subtitle="Copy it in Messages first" onPress={pasteAndOffer} />
+            <NavRow icon="help-circle-outline" title="How to add bank messages" onPress={() => setShowHelp(true)} />
+          </>
+        ) : <NavRow icon="sync-outline" title="Sync SMS now" onPress={resync} />}
         {ios ? null : <NavRow icon="calendar-outline" title="Change history start date" onPress={() => setShowRange(true)} />}
         <NavRow icon="pricetags-outline" title="Manage merchant rules" onPress={() => setShowRules(true)} />
         <NavRow icon="mail-unread-outline" title={skippedCount > 0 ? `Review skipped messages (${skippedCount})` : 'Review skipped messages'} onPress={() => setShowSkipped(true)} />
@@ -310,7 +325,7 @@ export default function Settings({ navigation }) {
     security: () => (
       <>
         <SwitchRow title="Lock the app" value={lockOn} onValueChange={toggleLock}
-          hint="Uses your phone’s fingerprint, face or screen lock (PIN, pattern, password). Nothing new to remember. Asked when you open the app or return after 30 seconds." />
+          hint={`Uses your phone’s ${ios ? 'Face ID, Touch ID or passcode' : 'fingerprint, face or screen lock (PIN, pattern, password)'}. Nothing new to remember. Asked when you open the app or return after 30 seconds.`} />
         <NavRow icon="shield-checkmark-outline" title="Privacy" subtitle="What stays on this phone, and what to know" onPress={() => setPage('privacy')} />
       </>
     ),
@@ -395,7 +410,8 @@ export default function Settings({ navigation }) {
         onClose={() => setPickRegion(false)} onSave={changeRegion} />
       {passSheet === 'create' ? (
         <PassphraseSheet mode="create" onClose={() => setPassSheet(null)}
-          onSubmit={async (pass) => { const c = await createEncryptedBackup(pass); setPassSheet(null); Alert.alert('Backup created', `${c.transactions} transactions saved. ${photoSummary(c)} Keep the file and your passphrase safe.`) }} />
+          // Queued iPhone messages are added first, so the backup has them.
+          onSubmit={async (pass) => { await drainPendingCaptures(); const c = await createEncryptedBackup(pass);setPassSheet(null); Alert.alert('Backup created', `${c.transactions} transactions saved. ${photoSummary(c)} Keep the file and your passphrase safe.`) }} />
       ) : null}
       {passSheet === 'restore' ? (
         <PassphraseSheet mode="restore" onClose={() => { setPassSheet(null); setRestoreText(null) }}

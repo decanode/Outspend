@@ -23,7 +23,7 @@ import { fetchLiveTransactions } from '../data/transactions'
 import { getSettings } from '../services/Settings'
 import { buzz } from '../services/Haptics'
 import { safeToSpend, previewSpend } from '../services/SafeToSpend'
-import { VoiceService, ON_DEVICE_UNAVAILABLE } from '../services/VoiceService'
+import { VoiceService, ON_DEVICE_UNAVAILABLE, VOICE_SUPPORTED } from '../services/VoiceService'
 import { parseVoiceExpense } from '../services/VoiceParser'
 import { UNKNOWN_VENDOR } from '../services/RuleEngine'
 import {
@@ -345,7 +345,7 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
           {error ? <Text style={[styles.note, styles.alert]} accessibilityLiveRegion="assertive">{error}</Text> : null}
           {listening ? <Text style={styles.note} accessibilityLiveRegion="polite">Listening… say e.g. “spent 250 on coffee at Starbucks”</Text> : null}
           <View style={styles.actions}>
-            {voice ? (
+            {voice && VOICE_SUPPORTED ? (
               <TouchableOpacity style={styles.mic} onPress={toggleVoice} accessibilityRole="button" accessibilityLabel={listening ? 'Stop listening' : 'Add by voice'}>
                 <Ionicons name={listening ? 'stop-outline' : 'mic-outline'} size={26} color={colors.onGold} />
               </TouchableOpacity>

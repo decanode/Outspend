@@ -3,7 +3,7 @@ import { smsExternalId } from '../utils/hash'
 import { categorize } from './RuleEngine'
 import { looksLikeTransfer } from './TransferDetector'
 import { POCKET, CASH_MERCHANT, isCashWithdrawal, isCashReversal, isCashMove } from './CashPocket'
-import { findDoubleMessage } from './DuplicateGuard'
+import { findDoubleMessage, extractRefs, SAME_REF_WINDOW_MS } from './DuplicateGuard'
 import { homeCurrency } from '../regions'
 import { ruleKindFor } from './MoneyKind'
 import { suggestionFor, suggestionPatch } from './MerchantSuggest'
@@ -65,7 +65,19 @@ export const planIngest = (messages, ctx) => {
       continue
     }
     const parsed = analysis.tx
+    // A queued message is one delivery with its own arrival time. Without a bank reference, the same
+    // wording again may be a second purchase, so its id includes that time (a retry still matches).
+    const textId = parsed.external_id
+    const ownDelivery = !!msg.queued && !extractRefs(parsed.raw_text).length
+    if (ownDelivery) parsed.external_id = smsExternalId('QUEUED', msg.timestamp, msg.body)
     if (seenExternal.has(parsed.external_id)) { skipped++; continue }
+    // Pasting or sharing a text that is already in (also from the queue) adds nothing.
+    const sameText = msg.shared ? existing.filter(e => e.captured_via === 'SHARED' && e.raw_text === parsed.raw_text) : []
+    if (!msg.queued && sameText.length) { skipped++; continue }
+    // The other order: it may be the message the user already pasted, or a second purchase. Ask.
+    const pasted = ownDelivery
+      ? sameText.find(e => e.external_id === textId && !e.is_deleted && Math.abs(e.timestamp - msg.timestamp) <= SAME_REF_WINDOW_MS)
+      : null
 
     const cat = categorize(parsed, rules)
     const via = msg.shared ? 'SHARED' : msg.via || null
@@ -75,10 +87,11 @@ export const planIngest = (messages, ctx) => {
     const account = !card && parsed.last4 ? accounts.find(a => a.last4 && a.last4 === parsed.last4) : null
 
     const foreign = parsed.currency && parsed.currency !== homeCurrency() ? parsed.currency : null
-    const repeat = findDoubleMessage({
+    const found = findDoubleMessage({
       amount: parsed.amount, type: parsed.type, timestamp: parsed.timestamp, currency: foreign,
       merchant: cat.merchant, last4: parsed.last4, raw_text: parsed.raw_text, sms_sender: sender, captured_via: via,
     }, existing)
+    const repeat = found || (pasted ? { level: 'SUSPECT', reason: 'CLOSE', target: pasted } : null)
 
     // Smart merge: a manual/voice entry for the same amount around the same time
     // is the same purchase. Upgrade it instead of creating a duplicate.

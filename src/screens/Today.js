@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { View, Text, ScrollView, TouchableOpacity, AppState, useWindowDimensions } from 'react-native'
+import { View, Text, ScrollView, TouchableOpacity, AppState, useWindowDimensions, Platform } from 'react-native'
+import { pasteAndOffer } from '../components/captureFlow'
+import HowToCapture from './HowToCapture'
 import withObservables from '@nozbe/with-observables'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -66,6 +68,8 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
   const clock = useNow(navigation)
   const [sorting, setSorting] = useState(false)
   const [explaining, setExplaining] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
+  const ios = Platform.OS === 'ios'
   const [selected, setSelected] = useState(null)
   const [requestDelete, undoBar] = useDeleteWithUndo()
   const { bumpPrefs, pendingSalary, clearPendingSalary } = useApp()
@@ -156,6 +160,17 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
             </TouchableOpacity>
           ) : null}
 
+          {ios ? (
+            <View style={styles.prompt}>
+              <Text style={styles.promptTitle} accessibilityRole="header">Add a bank message</Text>
+              <Text style={styles.promptText}>Open the message in Messages, touch and hold it, tap Copy, then come back here and tap Paste.</Text>
+              <View style={styles.promptButtons}>
+                <Button title="Paste bank message" onPress={pasteAndOffer} style={styles.flex} />
+                <Button title="How it works" variant="ghost" onPress={() => setShowHelp(true)} />
+              </View>
+            </View>
+          ) : null}
+
           {candidate ? (
             <View style={styles.prompt}>
               <Text style={styles.promptTitle}>Is {candidate.merchant} your salary?</Text>
@@ -196,7 +211,9 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
             ) : null}
             {spends.length === 0 ? (
               <Text style={styles.empty}>
-                {hasAny ? 'Nothing spent today so far.' : 'No transactions yet. Bank SMS are picked up automatically. You can also add one with the + button, by typing or speaking.'}
+                {hasAny ? 'Nothing spent today so far.' : ios
+                  ? 'No transactions yet. Paste a bank message above, or add one with the + button.'
+                  : 'No transactions yet. Bank SMS are picked up automatically. You can also add one with the + button, by typing or speaking.'}
               </Text>
             ) : spends.map(({ t, amount }) => (
               <ListRow key={t.id} icon={categoryIcon(t.category)} title={t.merchant}
@@ -231,6 +248,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
         onClose={clearPendingSalary} onSave={async (v, meta) => { await saveNewEntry(v, { source: 'MANUAL', ...meta }); clearPendingSalary(); afterChange().catch(() => {}) }} />
       {selected ? <TransactionDetail transaction={selected} onClose={() => setSelected(null)} onDelete={requestDelete} /> : null}
       {openRecord ? <RecordPage recordId={openRecord} onClose={() => setOpenRecord(null)} /> : null}
+      {showHelp ? <HowToCapture onClose={() => setShowHelp(false)} /> : null}
       {undoBar}
     </View>
   )

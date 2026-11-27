@@ -10,6 +10,9 @@ export const ON_DEVICE_UNAVAILABLE = 'on-device-unavailable'
 const MIN_ANDROID_API = 33
 const CHECK_TIMEOUT_MS = 5000
 
+/** iPhone cannot guarantee on-device recognition (see below), so the microphone is not offered there. */
+export const VOICE_SUPPORTED = Platform.OS !== 'ios'
+
 // Native errors that mean the on-device recogniser cannot do the job.
 const UNAVAILABLE_ERRORS = ['language-not-supported', 'service-not-allowed']
 

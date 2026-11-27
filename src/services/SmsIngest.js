@@ -103,15 +103,19 @@ export const handleIncomingSms = (msg) =>
   })
 
 /**
- * Add a message the user shared (iPhone share sheet). Same path as a received SMS, minus the sender
- * check. Returns the ingest result; created/merged are both 0 when the same message was added before.
+ * Add a message the user shared or pasted, or one queued by the iPhone background action (queued: true,
+ * now = when it arrived). Same path as a received SMS, minus the sender check. Returns the ingest result,
+ * or null when the app is not set up; created/merged are both 0 when the message was added before.
  */
-export const handleSharedText = (text, now = Date.now()) =>
+export const handleSharedText = (text, now = Date.now(), { queued = false } = {}) =>
   enqueue(async () => {
     const settings = await getSettings()
     if (!settings.isOnboarded) return null
-    const r = await ingestMessages([{ sender: 'SHARED', body: text, timestamp: now, shared: true }])
+    const r = await ingestMessages([{ sender: 'SHARED', body: text, timestamp: now, shared: true, queued }])
     await logSkipped(r.skippedDetails)
-    if (r.created || r.merged) await afterLiveCapture(r.createdTx)
+    if (r.created || r.merged) {
+      await checkCardLimits().catch(e => console.error('Card limit check failed', e))
+      await afterLiveCapture(r.createdTx)
+    }
     return r
   })

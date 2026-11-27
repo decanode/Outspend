@@ -197,3 +197,13 @@ Problem: money borrowed, passed to a person, returned and repaid shows as spendi
 - No loan balances, interest tracking or "Loan received" in this round.
 - Safe to spend and upcoming bills must count each payment once.
 - 2026-11-27, T20 (N16): "Coming up" keeps payday and 30-day bills; tracked and found items moved to "Every month", and the separate all-subscriptions sheet is gone (the list is inline). "Reminders" is the existing automatic 3-day reminder, shown per item (pause turns it off). "Marked not recurring" lists only dismissals that would still be detected today. Unnamed payments are not offered or markable until named.
+
+### Round 5: iPhone brought up to the Android design (2026-11-27, owner request)
+#### N17
+- iPhone uses the same screens, design, categories, money logic and data model as Android.
+- Capture on iPhone: Paste bank message (clipboard), share link, and the background App Intent queue, all from GitHub main, wired into the new screens. Paste sits on Today (and in Settings > Capture and onboarding); no old Home screen. Every shared or pasted message still goes through the same rules (matcher, duplicate guard, cash, transfers, passing-through safety). Shared or pasted captures are confirmed first as main does; background captures behave as main does.
+- Android-only things (SMS inbox, widget) are hidden on iPhone with nothing broken or pointing to them.
+- Voice stays off on iPhone unless on-device processing can be guaranteed; hide the mic there instead of showing one that fails.
+- Every full-screen page and sheet can be closed on iPhone without an Android Back button; keyboards never cover fields; safe areas respected.
+- Android behaviour must not change.
+- 2026-11-27, I1-I3 (N17): background captures differ from main in one way: without a bank reference, the same wording again is counted (flagged if within 10 minutes, or already pasted within 2 hours) instead of dropped. iPhone onboarding has a Paste button on its last step. The share-sheet steps are no longer in "Add bank messages" (as in main); the link still works. outspend://capture?auto=1 still adds without asking, as in main (open, ISSUES I-I-4).

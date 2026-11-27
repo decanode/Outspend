@@ -12,6 +12,7 @@ import { pickBackupFile, restoreEncryptedBackup, photoSummary } from '../service
 import { PassphraseSheet } from '../components/SecuritySheets'
 import RegionPicker from '../components/RegionPicker'
 import HowToCapture from './HowToCapture'
+import { pasteAndOffer } from '../components/captureFlow'
 import { SHORTCUT_URL } from '../config'
 import { applyRegionSettings, getRegion, regionById, currencySymbol } from '../regions'
 
@@ -56,7 +57,7 @@ export default function Onboarding({ onComplete }) {
     return (
       <View style={[styles.container, styles.centered]}>
         <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
-        <Text style={styles.title} accessibilityRole="header">Reading your bank messages…</Text>
+        <Text style={styles.title} accessibilityRole="header">{Platform.OS === 'ios' ? 'Setting up…' : 'Reading your bank messages…'}</Text>
         <Text style={styles.subtitle} accessibilityLiveRegion="polite">
           {progress ? `${progress.created} transactions found from ${progress.scanned} messages` : 'This only takes a moment.'}
         </Text>
@@ -85,7 +86,7 @@ export default function Onboarding({ onComplete }) {
           <>
             <Text style={styles.title} accessibilityRole="header">Add bank messages</Text>
             <Text style={styles.subtitle}>
-              iPhone does not let any app read your messages. Instead, you share a bank message to Outspend with one tap and it is added. Nothing leaves your phone.
+              iPhone does not let any app read your messages. Instead, you copy a bank message and tap Paste in Outspend, and it is added. Nothing leaves your phone.
             </Text>
             <Button title="Show me how" onPress={() => setShowHelp(true)} style={styles.full} />
             {SHORTCUT_URL ? <Button title="Install the shortcut" variant="ghost" onPress={() => Linking.openURL(SHORTCUT_URL)} style={styles.full} /> : null}
@@ -113,8 +114,9 @@ export default function Onboarding({ onComplete }) {
         {step === 3 && Platform.OS === 'ios' && (
           <>
             <Text style={styles.title} accessibilityRole="header">You are set</Text>
-            <Text style={styles.subtitle}>Share your first bank message to see it appear. You can also add expenses by hand or by voice.</Text>
-            <Button title="Let's go" onPress={finish} style={styles.full} />
+            <Text style={styles.subtitle}>Paste your first bank message to see it appear. Copy it in Messages first. You can also add expenses by hand.</Text>
+            <Button title="Paste a bank message" onPress={async () => { await finish(); await pasteAndOffer() }} style={styles.full} />
+            <Button title="Let's go" variant="ghost" onPress={finish} style={styles.full} />
           </>
         )}
         {step === 3 && Platform.OS !== 'ios' && (

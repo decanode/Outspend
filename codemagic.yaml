@@ -17,6 +17,12 @@ workflows:
       vars:
         # Numeric "Apple ID" of the app: App Store Connect > your app > App Information > General Information.
         APP_STORE_APPLE_ID: "6816864935"
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
     scripts:
       - name: Install dependencies
         script: npm ci --legacy-peer-deps

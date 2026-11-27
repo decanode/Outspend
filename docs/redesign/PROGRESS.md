@@ -69,3 +69,6 @@ Baseline on 2026-11-26, before changes: 13 suites / 337 tests pass; lint printed
 - 2026-11-27 T20 (subscriptions and EMIs, N16): built, tests and lint pass; not device-verified.
 | 2026-11-27 | R4 | Release 1.3.0 (code 4) build and install started | Owner asked to install. Includes N16 and keyboard fixes; no database change |
 | 2026-11-27 | R4 | Installed | 1.3.0 (code 4) updated 1.2.0 in place, same certificate. Not launched or tested |
+| 2026-11-27 | I1-I3 | Started | Merge of origin/main in progress on redesign/ios; 3 conflicts |
+| 2026-11-27 | I1-I3 | Built, merge not committed | Conflicts resolved; 1025 tests and lint pass; iOS and Android JS exports succeed; npm ci dry run passes. Not run on a Mac or iPhone; no native build. Open: I-I-4 (auto capture link), I-I-5 (App Group signing) |
+| 2026-11-27 | I1-I3 | Done; lead reran tests (1025 pass) and lint, checked no conflict markers and no android/ changes | Merge committed locally, not pushed. Native iOS build and iPhone behaviour unverified |
