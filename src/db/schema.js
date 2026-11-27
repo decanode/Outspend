@@ -1,8 +1,41 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 5,
+  version: 8,
   tables: [
+    tableSchema({
+      // N10 money passing through. See services/PassThrough.js.
+      name: 'pass_records',
+      columns: [
+        { name: 'title', type: 'string' },
+        { name: 'person', type: 'string', isOptional: true },
+        { name: 'lender', type: 'string', isOptional: true },
+        { name: 'lender_card_id', type: 'string', isOptional: true },
+        { name: 'in_card_dues', type: 'boolean', isOptional: true }, // null = yes, when the lender is a card
+        { name: 'return_date', type: 'number', isOptional: true },
+        { name: 'repay_date', type: 'number', isOptional: true },
+        { name: 'reopened', type: 'boolean' }, // the user reopened a balanced record
+        { name: 'written_off', type: 'number', isOptional: true },
+        { name: 'written_off_at', type: 'number', isOptional: true },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
+      ]
+    }),
+    tableSchema({
+      name: 'pass_legs',
+      columns: [
+        { name: 'record_id', type: 'string', isIndexed: true },
+        { name: 'role', type: 'string' }, // BORROWED | LENT | RETURNED | REPAID
+        { name: 'principal', type: 'number' },
+        { name: 'extra', type: 'number' }, // interest or fee
+        { name: 'transaction_id', type: 'string', isOptional: true }, // null for a hand-entered leg
+        { name: 'timestamp', type: 'number' },
+        { name: 'is_hand', type: 'boolean' },
+        { name: 'mirror_id', type: 'string', isOptional: true }, // row that moves an account for a hand leg
+        { name: 'not_same', type: 'string', isOptional: true }, // payment ids the user said are different
+        { name: 'created_at', type: 'number' },
+      ]
+    }),
     tableSchema({
       name: 'transactions',
       columns: [
@@ -36,6 +69,11 @@ export default appSchema({
         { name: 'dup_of', type: 'string', isOptional: true }, // the payment this may repeat
         { name: 'sms_sender', type: 'string', isOptional: true },
         { name: 'captured_via', type: 'string', isOptional: true }, // LIVE | INBOX | SHARED
+        { name: 'kind', type: 'string', isOptional: true }, // money kind that was chosen (null = decided by the old rules)
+        { name: 'kind_source', type: 'string', isOptional: true }, // USER (this payment) | RULE (its payee's usual kind)
+        { name: 'category_sub', type: 'string', isOptional: true }, // food sub-type id
+        { name: 'pass_amount', type: 'number', isOptional: true }, // part held by passing-through records; counts nowhere
+        { name: 'gain_amount', type: 'number', isOptional: true }, // profit part of investment money coming back; counts as income
       ]
     }),
     tableSchema({
@@ -44,6 +82,21 @@ export default appSchema({
         { name: 'pattern', type: 'string' }, // substring, or /regex/ ; matched against merchant + raw text
         { name: 'mapped_merchant', type: 'string' },
         { name: 'category', type: 'string', isOptional: true },
+        { name: 'kind', type: 'string', isOptional: true }, // this payee's usual money kind
+        { name: 'category_sub', type: 'string', isOptional: true },
+      ]
+    }),
+    tableSchema({
+      // Categories the user added, and renamed or hidden built-ins. See constants/categories.js.
+      name: 'categories',
+      columns: [
+        { name: 'value', type: 'string' }, // what rows store in `category`; never changes
+        { name: 'name', type: 'string' }, // label shown
+        { name: 'icon', type: 'string', isOptional: true },
+        { name: 'color_slot', type: 'number' },
+        { name: 'is_custom', type: 'boolean' },
+        { name: 'is_hidden', type: 'boolean' },
+        { name: 'created_at', type: 'number' },
       ]
     }),
     tableSchema({

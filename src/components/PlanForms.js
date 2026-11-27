@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Sheet, Field, Button, Chip, DateField } from './ui'
-import { CATEGORIES } from '../constants/categories'
+import { pickerCategories, categoryLabel } from '../constants/categories'
 import { OVERALL } from '../services/Budgets'
 import { currencySymbolFor } from '../regions'
 import { useTheme } from '../theme/ThemeContext'
@@ -27,18 +27,18 @@ function BudgetFormBody({ visible, onClose, onSave, onDelete, budget, takenCateg
     if (!amt) return setError('Enter a budget amount greater than 0.')
     onSave({ category, amount: amt })
   }
-  const options = [OVERALL, ...CATEGORIES.map(c => c.name)]
+  const options = [OVERALL, ...pickerCategories().map(c => c.value)]
 
   return (
     <Sheet visible={visible} onClose={onClose} title={budget ? 'Edit budget' : 'Set a monthly budget'}>
       {!budget && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.sm }}>
           {options.map(o => (
-            <Chip key={o} label={o === OVERALL ? 'Overall cap' : o} selected={category === o} onPress={() => setCategory(o)} />
+            <Chip key={o} label={o === OVERALL ? 'Overall cap' : categoryLabel(o)}selected={category === o} onPress={() => setCategory(o)} />
           ))}
         </View>
       )}
-      {budget ? <Text style={[type.bodyLarge, { color: colors.ink, marginBottom: spacing.md }]}>{budget.category === OVERALL ? 'Overall monthly cap' : budget.category}</Text> : null}
+      {budget ? <Text style={[type.bodyLarge, { color: colors.ink, marginBottom: spacing.md }]}>{budget.category === OVERALL ? 'Overall monthly cap' : categoryLabel(budget.category)}</Text> : null}
       {!budget && takenCategories.includes(category) ? <Text style={[type.caption, { color: colors.mute, marginBottom: spacing.sm }]}>This category already has a budget; saving replaces its amount.</Text> : null}
       <Field label={`Monthly amount (${currencySymbolFor()})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={{ marginBottom: spacing.md }} />
       <Err text={error} />

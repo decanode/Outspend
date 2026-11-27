@@ -27,29 +27,46 @@ import ComingUpSection from '../components/money/ComingUpSection'
 import OwedSection from '../components/money/OwedSection'
 import AccountSheet from '../components/money/AccountSheet'
 import CardSheet from '../components/money/CardSheet'
-import { SubscriptionSheet, SubscriptionListSheet } from '../components/money/SubscriptionSheets'
+import { SubscriptionSheet } from '../components/money/SubscriptionSheets'
+import EveryMonthSection from '../components/money/EveryMonthSection'
+import { everyMonthView, trackedGroups, withGroups } from '../services/RecurringView'
+import { isDismissed } from '../services/SubscriptionDetector'
 import { AtmHistorySheet, UnmatchedSheet } from '../components/money/CashSheets'
 import AddMenu from '../components/money/AddMenu'
 import useMoneyActions from '../components/money/useMoneyActions'
+import PassSection from '../components/pass/PassSection'
+import RecordForm from '../components/pass/RecordForm'
+import RecordPage from '../components/pass/RecordPage'
+import usePassWrite from '../components/pass/usePassWrite'
+import { observePassRecords, observePassLegs, fetchPassSummaries, createRecord } from '../data/pass'
+import { heldNote } from '../services/PassView'
 import { uniqueToken } from '../utils/format'
 
-const NOTHING_LOADED = { at: 0, pocketId: null, checks: [], suggestions: [], atm: { candidates: [], applied: [] } }
+const NOTHING_LOADED = { at: 0, pocketId: null, checks: [], suggestions: [], dismissed: [], planGroups: {}, groups: {}, passing: [], atm: { candidates: [], applied: [] } }
 
 const loadUnobserved = async () => {
-  const [settings, checks, txs, subs, candidates, applied] = await Promise.all([
+  const [settings, checks, txs, subs, candidates, applied, passing] = await Promise.all([
     getSettings(), listBalanceChecks(), fetchLiveTransactions(), fetchSubscriptions(),
-    listAtmHistoryCandidates(), listAppliedAtmHistory(),
+    listAtmHistoryCandidates(), listAppliedAtmHistory(), fetchPassSummaries(),
   ])
+  const plainTxs = txs.map(toPlain)
+  const plainSubs = subs.map(toPlain)
+  const found = withGroups(suggestionsFrom(plainTxs, { existing: plainSubs }), settings.planGroups)
+  const dismissedKeys = settings.dismissedSubscriptions
   return {
+    passing,
     at: Date.now(),
     pocketId: settings.cashPocketId,
     checks,
-    suggestions: suggestionsFrom(txs, { existing: subs.map(toPlain), dismissed: settings.dismissedSubscriptions }),
+    suggestions: found.filter(s => !isDismissed(s, dismissedKeys)),
+    dismissed: found.filter(s => isDismissed(s, dismissedKeys)),
+    planGroups: settings.planGroups,
+    groups: trackedGroups(plainSubs, settings.planGroups, plainTxs),
     atm: { candidates: candidates.map(c => ({ ...c, tx: toPlain(c.tx) })), applied: applied.map(toPlain) },
   }
 }
 
-const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movements, recent, foreign, navigation }) => {
+const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movements, recent, foreign, passRecords, passLegs, navigation }) => {
   const styles = useStyles()
   const { colors } = useTheme()
   // One sheet or form at a time: null | { kind, id? }
@@ -66,11 +83,12 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
     let alive = true
     loadUnobserved().then(next => { if (alive) setLoaded(next) }).catch(e => console.error('Money load failed', e))
     return () => { alive = false }
-  }, [accounts, cards, subscriptions, movements, recent, tick])
+  }, [accounts, cards, subscriptions, movements, recent, passRecords, passLegs, tick])
+  const writePass = usePassWrite(reload)
 
   const summary = useMemo(() => moneySummary({
     accounts: accounts.map(toPlain), cards: cards.map(toPlain), txs: movements.map(toPlain),
-    checks: loaded.checks, pocketId: loaded.pocketId, now: new Date().getTime(),
+    checks: loaded.checks, pocketId: loaded.pocketId, passing: loaded.passing, now: new Date().getTime(),
   }), [accounts, cards, movements, loaded])
 
   // `loaded` is re-read on every focus, which also refreshes "today" and the salary source.
@@ -86,6 +104,11 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
   const goalRows = useMemo(() => goals.map(toPlain), [goals])
   const owed = useMemo(() => owedView(splits.map(toPlain), foreign.map(toPlain)), [splits, foreign])
   const subRows = useMemo(() => subscriptions.map(toPlain), [subscriptions])
+  const monthly = useMemo(() => everyMonthView({
+    subs: subRows, suggestions: loaded.suggestions, planGroups: loaded.planGroups, groups: loaded.groups,
+    now: Math.max(loaded.at, new Date().getTime()),
+  }), [subRows, loaded])
+  const groupFor = (id) => monthly.sections.find(s => s.rows.some(r => r.id === id))?.id
 
   const open = (kind, id) => setSheet({ kind, id })
   // Open the Ledger already filtered to this account or card. The token makes repeat taps count as new.
@@ -129,7 +152,14 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
 
   const hasMoney = summary.accountRows.length > 0 || summary.cardRows.length > 0
   const empty = !hasMoney && !budgets.length && !goals.length && !subscriptions.length &&
-    !owed.people.length && !loaded.suggestions.length && !plan.payday
+    !owed.people.length && !loaded.suggestions.length && !plan.payday && !passRecords.length
+
+  const held = heldNote(summary)
+  const startRecord = async (fields, options) => {
+    close()
+    const result = await writePass(() => createRecord(fields), options)
+    if (result.ok) open('passRecord', result.id)
+  }
 
   return (
     <View style={styles.screen}>
@@ -152,11 +182,15 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
               {summary.cardRows.some(r => r.due.estimated && r.due.outstanding > 0) ? ' (some dues are estimates)' : ''}
               {summary.hasForeign ? '. Other currencies are not counted' : ''}
             </Text>
+            {held ? <Text style={styles.heroNote}>{held}</Text> : null}
           </View>
         ) : <Text style={styles.heroText}>Add an account to see the money you have right now.</Text>}
       </HeroHeader>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <EveryMonthSection view={monthly} dismissed={loaded.dismissed} onItem={(id) => open('subscription', id)}
+          onAdd={() => open('subscriptionForm')} onTrack={actions.trackSuggestion} onDismiss={actions.dismissSuggestion}
+          onMove={actions.changeGroup} onRestore={actions.restoreDismissed} />
         {empty ? (
           <>
             <EmptyState title="Nothing here yet" hint="Add your bank account with its current balance. Add the last 4 digits so SMS alerts are matched to it." />
@@ -167,16 +201,17 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
           onUnmatched={() => open('unmatched')} onAtmHistory={() => open('atm')} />
         <BudgetsSection view={plan.budgets} onEdit={(id) => open('budgetForm', id)} />
         <GoalsSection goals={goalRows} surplus={plan.surplus} onEdit={(id) => open('goalForm', id)} onAddMoney={(id) => open('goalMoney', id)} />
-        <ComingUpSection payday={plan.payday} bills={plan.bills} subs={subRows} suggestions={loaded.suggestions}
-          onSubscription={(id) => open('subscription', id)} onAllSubscriptions={() => open('subscriptions')}
-          onTrack={actions.trackSuggestion} onDismiss={actions.dismissSuggestion} />
+        <ComingUpSection payday={plan.payday} bills={plan.bills} onSubscription={(id) => open('subscription', id)} />
         <OwedSection owed={owed} onSettle={actions.settle} />
+        <PassSection summaries={loaded.passing} onOpen={(id) => open('passRecord', id)} onStart={() => open('passForm')} />
       </ScrollView>
 
       <Snackbar key={actions.undoState ? actions.undoState.id : 'none'} message={actions.undoState ? actions.undoState.message : null}
         actionLabel="Undo" onAction={actions.undoLast} onDismiss={actions.dismissUndo} duration={8000} />
 
       {kind === 'add' ? <AddMenu onPick={pickAdd} onClose={close} /> : null}
+      {kind === 'passForm' ? <RecordForm saveLabel="Create record" onSave={startRecord} onClose={close} /> : null}
+      {kind === 'passRecord' ? <RecordPage key={sheet.id} recordId={sheet.id} onClose={() => { close(); reload() }} /> : null}
       {accountRow ? (
         <AccountSheet key={accountRow.id} row={accountRow} onClose={close}
           onAdjust={(row, value, clear) => actions.adjust({ ...row, account: model(accounts, row.id) }, value, clear)}
@@ -190,9 +225,9 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
           onPayment={(card, value) => actions.cardPayment(model(cards, card.id), value)}
           onView={viewTransactions} onEdit={(id) => open('cardForm', id)} />
       ) : null}
-      {kind === 'subscriptions' ? <SubscriptionListSheet subs={subRows} onOpen={(id) => open('subscription', id)} onClose={close} /> : null}
       {subscription ? (
         <SubscriptionSheet sub={subscription} onClose={close} onEdit={(id) => open('subscriptionForm', id)}
+          group={groupFor(subscription.id)} onGroup={actions.changeGroup}
           onToggle={(s) => actions.toggleSubscription(model(subscriptions, s.id))}
           onDelete={(s) => actions.removeSubscription(model(subscriptions, s.id))} />
       ) : null}
@@ -210,6 +245,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
         onDelete={() => actions.removeCard(cardEdit)}
         onSave={(v) => save(() => (cardEdit ? updateCard(cardEdit, { ...v, name: v.name.trim() }) : createCard(v)))} />
       <SubscriptionForm visible={kind === 'subscriptionForm'} subscription={subEdit} onClose={close}
+        group={subEdit ? groupFor(subEdit.id) : undefined}
         onSave={(v) => { close(); actions.saveSubscription(subEdit, v) }} />
       <BudgetForm visible={kind === 'budgetForm'} budget={budgetEdit} onClose={close} takenCategories={budgets.map(b => b.category)}
         onSave={({ category, amount }) => save(async () => { await saveBudget(category, amount); await actions.refresh() })}
@@ -240,6 +276,8 @@ export default withObservables([], () => ({
   budgets: observeBudgets(),
   goals: observeGoals(),
   splits: observeSplits(),
+  passRecords: observePassRecords(),
+  passLegs: observePassLegs(),
   movements: observeBalanceMovements(),
   // ~4 months of history feeds budgets, payday detection and the typical monthly surplus
   recent: watch(col('transactions').query(Q.where('is_deleted', false), Q.where('timestamp', Q.gte(Date.now() - 125 * 86400000)))),

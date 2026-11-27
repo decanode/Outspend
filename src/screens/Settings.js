@@ -4,7 +4,9 @@ import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { makeStyles, useTheme } from '../theme/ThemeContext'
-import { CATEGORY_NAMES } from '../constants/categories'
+import { allCategories, UNCATEGORIZED } from '../constants/categories'
+import Categories from './Categories'
+import TidyPayments from './TidyPayments'
 import { exportTransactionsToCSV, exportTransactionsToJSON, exportGroupBillPdf } from '../services/ExportService'
 import { getSettings, updateSettings, resetSettings } from '../services/Settings'
 import { hasSmsPermission, requestSmsPermission, openAppSettings } from '../services/Permissions'
@@ -87,6 +89,7 @@ export default function Settings({ navigation }) {
   const [smsOk, setSmsOk] = useState(false)
   const [busy, setBusy] = useState(null)
   const [showRules, setShowRules] = useState(false)
+  const [tool, setTool] = useState(null) // 'categories' | 'tidy'
   const [showBill, setShowBill] = useState(false)
   const [showRange, setShowRange] = useState(false)
   const [billRange, setBillRange] = useState('MONTH')
@@ -336,6 +339,8 @@ export default function Settings({ navigation }) {
       <ListRow icon="card-outline" title="Plan" subtitle={subscription} />
       <NavRow icon="chatbubble-outline" title="Capture" subtitle={ios ? 'Bank messages, skipped messages, merchant rules' : 'SMS sync, history, skipped messages, merchant rules'} onPress={() => setPage('capture')} />
       <NavRow icon="cash-outline" title="Money" subtitle="Pay cycle, country, currency, number format" onPress={() => setPage('money')} />
+      <NavRow icon="grid-outline" title="Categories" subtitle="Add, rename, hide or delete" onPress={() => setTool('categories')} />
+      <NavRow icon="sparkles-outline" title="Tidy old payments" subtitle="Review suggested categories for saved payments" onPress={() => setTool('tidy')} />
       <NavRow icon="color-palette-outline" title="Appearance" subtitle="Theme, vibration" onPress={() => setPage('appearance')} />
       <NavRow icon="notifications-outline" title="Alerts" subtitle="Unusual spend, duplicates, budgets" onPress={() => setPage('alerts')} />
       <NavRow icon="lock-closed-outline" title="Privacy and security" subtitle="App lock, privacy" onPress={() => setPage('security')} />
@@ -375,12 +380,15 @@ export default function Settings({ navigation }) {
         </View>
         <Text style={styles.hint}>Categories (none selected = all)</Text>
         <View style={styles.chips}>
-          {[...CATEGORY_NAMES, 'Uncategorized'].map(c => (
-            <Chip key={c} label={c} selected={billCats.includes(c)} onPress={() => setBillCats(billCats.includes(c) ? billCats.filter(x => x !== c) : [...billCats, c])} />
+          {[...allCategories(), { value: UNCATEGORIZED, label: UNCATEGORIZED }].map(({ value: c, label }) => (
+            <Chip key={c} label={label}selected={billCats.includes(c)} onPress={() => setBillCats(billCats.includes(c) ? billCats.filter(x => x !== c) : [...billCats, c])} />
           ))}
         </View>
         <Button title="Create PDF" onPress={exportBill} />
       </Sheet>
+
+      {tool === 'categories' ? <Categories onClose={() => setTool(null)} /> : null}
+      {tool === 'tidy' ? <TidyPayments onClose={() => setTool(null)} /> : null}
 
       <RegionPicker visible={pickRegion} title="Country & currency" initialRegion={region.id} initialCurrency={region.currency}
         warning={hasData ? 'Existing amounts keep their numbers and will be shown in the new currency; nothing is converted. Messages in another currency stay out of your totals.' : null}

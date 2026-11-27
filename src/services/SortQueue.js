@@ -1,9 +1,11 @@
 // What the Sort screen shows, and in which order. Pure: plain objects in, plain data out.
 import { keywordCategory, UNKNOWN_VENDOR } from './RuleEngine'
-import { CATEGORY_NAMES } from '../constants/categories'
+import { isKnownCategory, categoryInfo, isIncomeValue, INCOME_CATEGORIES } from '../constants/categories'
+import { takesIncomeCategory } from './MoneyKind'
 
 const DAY = 86400000
 const DEFAULTS = ['Food & Dining', 'Transport', 'Shopping']
+const INCOME_DEFAULTS = INCOME_CATEGORIES.map(c => c.name)
 
 /**
  * Cards to sort, newest first: possible double payments (both rows still there), then payments
@@ -33,10 +35,11 @@ export const sortSummary = (queue) => ({
  */
 export const likelyCategories = (tx, history, now = Date.now(), n = 3) => {
   const merchant = tx.merchant === UNKNOWN_VENDOR ? '' : tx.merchant
-  const hint = keywordCategory(`${merchant || ''} ${tx.raw_text || ''}`)
+  const income = takesIncomeCategory(tx) // income and spending choices never mix (N15)
+  const hint = income ? null : keywordCategory(`${merchant || ''} ${tx.raw_text || ''}`)
   const scores = new Map()
   for (const t of history) {
-    if (t.id === tx.id || t.is_deleted || t.needs_review || t.type !== tx.type || !CATEGORY_NAMES.includes(t.category)) continue
+    if (t.id === tx.id || t.is_deleted || t.needs_review || t.type !== tx.type || !isKnownCategory(t.category) || isIncomeValue(t.category) !== income) continue
     if (now - t.timestamp > 180 * DAY) continue
     let score = 1
     if (tx.payment_mode && t.payment_mode === tx.payment_mode) score += 1
@@ -44,5 +47,5 @@ export const likelyCategories = (tx, history, now = Date.now(), n = 3) => {
     scores.set(t.category, (scores.get(t.category) || 0) + score)
   }
   const used = [...scores.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
-  return [...new Set([hint, ...used, ...DEFAULTS].filter(Boolean))].slice(0, n)
+  return [...new Set([hint, ...used, ...(income ? INCOME_DEFAULTS : DEFAULTS)].filter(c => c && !categoryInfo(c).hidden))].slice(0, n)
 }

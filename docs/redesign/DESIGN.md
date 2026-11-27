@@ -111,3 +111,89 @@ Later (not in this round): "Can I afford this?", privacy proof page content beyo
 - 2026-11-26, T9: Settings main list also shows the plan status; Privacy is its own page under "Privacy and security" and states that the internet permission is still declared (no "privacy proof" claim); Appearance has the theme only, no motion/haptics toggle. Why: only true statements and existing settings.
 - 2026-11-26, T8: Quick add (5.7) and detail (5.8) built in the owned components. The mic is tap to start and stop (not hold). NOT yet wired: App.js does not pass `voice`/`cashChoices` or use saveNewEntry, the mic is still on Today, and the LegacyTheme wrappers remain (edit blocked by a permission check; see PROGRESS).
 - 2026-11-26, T10: Appearance now also has a Vibration switch (default on); no motion toggle, the phone's reduce motion setting is followed.
+
+### Round 2 (added 2026-11-26, owner approved all lead recommendations)
+
+#### N11 Money kinds (what a movement is, separate from its category)
+| Kind id | Examples | Totals |
+|---|---|---|
+| SPEND | purchases, bills | spending |
+| INCOME | salary, interest, rent received | income |
+| INVEST | SIP, shares, PPF, NPS, gold bought | not spending; shown as "invested" (money put in only, no current value). Money coming back from an investment is not spending refund and not income by default; user can change it |
+| TRANSFER | own accounts, card bill payment | neither |
+| CASH | ATM withdrawal | neither (cash pocket) |
+| LOAN | EMI, loan repayment | spending, shown separately. Never also count card purchases already in spending |
+| PASS | passing through (N10) | only the net difference once settled |
+| REFUND | money back for a purchase | reduces spending |
+A user's choice always wins and survives re-imports. Existing history is never rewritten automatically.
+
+#### N12 Categories
+Spending groups (ids): food (sub: delivery, dining, groceries), home, bills, transport, shopping, health, fun, travel, family (family and education), fees (insurance, fees and tax), care (personal care), gifts (gifts and donations), pets, other.
+- Old stored values (Housing, Food & Dining, Transport, Entertainment, Shopping, Bills & Utilities, Healthcare, Other) keep working and map to the new groups for display, budgets, rules, filters, backup. No bulk rewrite without the user's preview.
+- User can add and rename categories, and hide ones not wanted. Deleting a used custom category asks where its payments go.
+- Pickers show 4 likely choices plus "More". Charts need distinct labelled colors in both themes.
+- A payee (including a person) can be given a usual kind and category by the user ("family support", "my own account"), with an option to remember.
+
+#### N13 India merchant list (bundled, offline, India region only)
+Decision order: 1 user's rule/choice; 2 known UPI id or biller; 3 known brand name incl. bank-message spellings; 4 clear payment code or wording (SIP, EMI; a code that only shows automatic payment, such as NACH or ACH alone, is not enough); 5 unknown: ask.
+Confidence: "sure" applies automatically; "suggest" is shown for confirmation; otherwise unknown.
+No typo or fuzzy matching. Short or common words match only as whole words with context. A person's name never decides a purpose. A payment gateway name alone never decides a category. Mixed brands (Amazon, Paytm and similar) need another clue, else only suggest or ask. Swiggy, Zomato and Zepto are food.
+Source of names: the owner's own preset file (Indian entries only) plus Indian additions. Updates arrive with app updates only.
+
+#### N10 Money passing through
+Problem: money borrowed, passed to a person, returned and repaid shows as spending and income.
+- Record: title, person (optional), lender (any kind, free text; optionally a tracked card), optional return and repay dates, open or closed.
+- Legs: BORROWED (in), LENT (out), RETURNED (in), REPAID (out); any number; either side may be absent. A leg is an existing payment or a hand-entered one (returns may have no SMS). Each leg has principal and extra (interest/fee); their sum may be less than the payment, the rest counts normally. A payment is never used beyond its amount.
+- Totals: linked amounts stay out of spending, income, budgets, safe to spend, leaks, story, salary, subscription and unusual-spend logic. Balances and card dues still move.
+- Interest netted per record: nothing counts while open; on close, extra received minus extra paid is income (positive) or spending (negative), dated at the last leg. The record always shows both.
+- Person owes = lent - returned principal. You owe = borrowed - repaid principal. Closes when both are zero; can reopen. Only the user can write off what the person still owes (counts as spending, reversible); debt to the lender stays.
+- Held for lender = max(0, you owe - person owes): shown on Money and not counted in "money you have right now". If the lender is a tracked card whose dues already hold the debt, never subtract twice.
+- If the user records a repayment with no return recorded, ask "Has the money come back?". A later SMS or entry matching a hand-entered leg asks whether it is the same, so it is never counted twice.
+- Nothing links without confirmation; the app only suggests. Unlink or delete restores payments exactly.
+- Optional local reminders for both dates, cancelled once that side is settled.
+- UI: payment detail > More > "Not my money"; Money section "Money passing through"; linked rows labelled in Activity; Today line only when a date is due within 7 days.
+- No email reading. No use of OTP messages.
+- 2026-11-26, T13: schema v6 as in LOGIC.md "T13". Built-in category values are names (ids via categoryId/categoryValue). CSV adds a Kind column; group bill leaves out non-spending debits; safe to spend takes invested money off a salary basis (D-T13-2). App.js loads categories at start.
+- 2026-11-26, T15B: N10 logic and data built on schema v7 (LOGIC.md "T15B"). Netted interest and write-offs show as app-made rows labelled "Passing through". Screens are T17.
+- 2026-11-26, T16: screens for N11-N13 built (LOGIC.md "T16"). The category picker shows all choices at once where there is no payment to rank them by (merchant rules, quick-add "More", Sort "More"). No new Activity filter by money kind.
+- 2026-11-26, T17: N10 screens built (LOGIC.md "T17"). A swipe delete in Activity of a linked payment does not ask first; it explains in the Undo message. A linked payment's detail has "Open record".
+
+### Round 3 (added 2026-11-26, owner: "Build it in the best possible way")
+
+#### N14 One payment screen (replaces overview + More + Edit; fixes I-O-2; supersedes 5.8)
+- One scrolling screen. Top: back, delete. Large amount (tap to correct), then how it was paid.
+- Tappable rows with current value: Name, What was this?, Category, Paid from / Received in, Date, Split, Note and tags, Receipt; "Bank message" collapsed with Show. No Edit button, no More, no full edit form for stored payments.
+- Each row opens only its own small editor; confirming saves at once with Undo. Same validation and rules as the old edit form.
+- Rows show only when they apply (no spending category for transfer or cash; split only where allowed).
+- "What was this?" lists the kinds allowed for the payment, one line of explanation each. It includes "Transfer to myself" (replaces the transfer toggle), "Not my money" (opens N10 linking) and "Cash withdrawal" where allowed.
+- After a category or kind change, offer "use for all from <payee>?"; nothing is remembered without a Yes.
+- Linked payments show what is still owed and "Open record"; risky changes explain and ask first. App-made N10 entries stay locked with a link to their record.
+- Large text and small phones scroll; 48dp targets; labels; both themes. Sort and Quick add use the same kind and category choosers; Quick add keeps its Save button.
+- Visual reference: owner's mockup page "One payment screen" (icon rows: round icon, grey label, bold value right, chevron).
+
+#### N15 Income categories
+- Shown when the kind is Income: Salary; Business revenue (sales, turnover, client payments); Profit; Freelance and fees; Interest and dividends; Rent received; Gifts and other income. User can add, rename and hide income categories. Income categories never appear in spending pickers, budgets or spending charts, and the reverse.
+- Insights show income by category.
+- Choosing Salary may ask "Is this your regular salary?"; only a Yes sets or changes the salary source for pay cycles. A bonus must not start a new cycle; if the current sender-only matching cannot guarantee that, fix it safely or report it.
+- Investment money coming back: the user can say how much is the original money (not income, kind Investment) and how much is gain (income, category Profit).
+- No separate business view. Business revenue counts as income like any other.
+- 2026-11-26, T18: schema v8 (gain_amount). N15 "a bonus must not start a new cycle" holds once the bonus has a non-Salary income category, not before. The profit part is entered from the payment's detail ("Profit in this money"), not inside Quick add. The T18 build also lists income by category in Insights only, not in All charts.
+- 2026-11-26, T19: N14 built. Parity, old (overview, More, Edit) -> new payment screen:
+  - Overview: title = merchant -> Name row. Signed amount -> large amount. Category and food sub-type -> Category row. Date and time -> Date row. Foreign currency note, transfer or cash note -> under the amount. Edit button -> gone (rows below). Category button and "apply to all" -> Category row, then bar "Yes, use for all" -> sheet; earlier payments only with its switch. Split / Edit split and "Your share" -> Split row (also names who still owes). Merchant suggestion "Use this" -> same card. What was this? (all kinds, reset to automatic, remember for payee, earlier payments) -> its row; remember is now asked after saving. Passing-through amount note -> under the amount and in the kind sheet. Open record -> record card, now with what is still owed. Profit in this money -> row. Item and tags -> Note and tags row. Close -> Back.
+  - More: Mark as transfer -> kind "Transfer to myself"; Not a transfer: count it -> choose Spending, Income or another kind. Not my money -> in the What was this? sheet. View, attach, replace receipt -> Receipt row (no photo: opens the camera; photo: sheet with thumbnail, View, Replace). Delete -> bin at top (same linked warning and parent Undo). Type, Source, Payment mode, account or card digits -> two lines under the amount (digits also on the Paid from row). Original message -> "Bank message" (voice: "What you said"), collapsed.
+  - Edit form: amount (keypad) and Spent/Received (refund kept while Received) -> tap the amount. Name -> Name. Category picks and food sub-type -> Category. Date with Today/Yesterday, no future -> Date. Account, cash pocket and card chips -> Paid from / Received in / Taken from. Tags and item -> Note and tags. Saving marked the payment reviewed -> each editor does. Salary question -> still asked. Linked warning -> before the amount editor and delete.
+  - App-made passing-through entries: same locked view (amount, date, source, note, record links), full screen.
+  Differences: Undo bar stays until closed; no Undo after saving a payee rule, linking Not my money, or the first cash withdrawal that creates the Cash pocket. Category row hidden for transfers and cash; Split hidden for them unless already split. A cash withdrawal cannot be switched to Received in the amount editor (change What was this? first). A split payment cannot become Received, nor smaller than others' parts, until the split is changed. Kind labels are now "Transfer to myself" and "Cash withdrawal" everywhere. Rows put the value beside the label and wrap it below with large text. Quick add keeps its keypad, chooser components and Save button.
+
+### Round 4 (added 2026-11-27, owner request)
+
+#### N16 Subscriptions and EMIs, found automatically and easy to see (I-O-3)
+- Detection is kept and extended. Two groups, shown apart: **EMIs and loan payments**, and **Subscriptions and regular bills**.
+- Repeat detection as today (two or more similar charges about a month or a year apart). In addition, one charge with clear EMI wording (or effective kind LOAN with clear wording) is offered as a possible EMI after the first payment. An automatic-debit code alone (NACH, ACH) is never enough, and investments (SIP and similar), transfers, card bill payments, cash and passing-through money are never offered as either.
+- Nothing is tracked without a tap: Track, Not recurring (dismiss, reversible), or change which group it belongs to. The user can also mark any payment as an EMI or subscription from its payment screen.
+- Money tab: a prominent "Every month" section directly under the total: monthly cost of EMIs and of subscriptions (yearly ones shown per month, labelled), what is next and when, count of newly found items, full list with edit, pause, delete and reminders.
+- Today: a compact card when new items are found (with count) or when one is due within 3 days. Hidden otherwise.
+- With nothing found yet, Money still shows the section, saying how detection works, with a button to add one by hand.
+- No loan balances, interest tracking or "Loan received" in this round.
+- Safe to spend and upcoming bills must count each payment once.
+- 2026-11-27, T20 (N16): "Coming up" keeps payday and 30-day bills; tracked and found items moved to "Every month", and the separate all-subscriptions sheet is gone (the list is inline). "Reminders" is the existing automatic 3-day reminder, shown per item (pause turns it off). "Marked not recurring" lists only dismissals that would still be detected today. Unnamed payments are not offered or markable until named.

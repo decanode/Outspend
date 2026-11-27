@@ -4,13 +4,13 @@ import { Alert } from 'react-native'
 import { updateAccount, reconcileAccount, deleteAccount, setCardDue, clearCardDue, recordCardPayment, deleteCard } from '../../data/accounts'
 import { adjustCashPocket, undoCashAdjustment, recordCashWithdrawal, assignWithdrawalSource, applyAtmHistory, undoAtmHistory, setCashPocket } from '../../data/cash'
 import { acceptStatedBalance, undoAcceptedBalance } from '../../data/balances'
-import { createSubscription, updateSubscription, deleteSubscription } from '../../data/subscriptions'
+import { createSubscription, updateSubscription, deleteSubscription, trackRecurring, setPlanGroup, dismissSuggestionKey, restoreSuggestion } from '../../data/subscriptions'
 import { deleteBudget } from '../../data/budgets'
 import { updateGoal, addToGoal, deleteGoal } from '../../data/goals'
 import { settlePerson } from '../../data/splits'
 import { softDeleteTransaction } from '../../data/transactions'
 import { scheduleSubscriptionReminder, cancelSubscriptionReminder, initNotifications } from '../../services/NotificationService'
-import { getSettings, updateSettings } from '../../services/Settings'
+import { getSettings } from '../../services/Settings'
 import { afterChange } from '../../services/PostChange'
 import { signedMoney } from '../../services/MoneyView'
 import { formatMoney } from '../../regions'
@@ -178,29 +178,38 @@ export default function useMoneyActions({ close, reload }) {
     await scheduleSubscriptionReminder(sub)
   })
 
-  const saveSubscription = (editing, values) => run(async () => {
+  const saveSubscription = (editing, { group, ...values }) => run(async () => {
+    let sub = editing
     if (editing) {
-      await updateSubscription(editing, { ...values, merchant: values.name })
-      await withReminder(editing)
+      // An item found from a payment keeps that payee: renaming it must not stop its payments matching.
+      await updateSubscription(editing, { ...values, merchant: editing.detected_from_tx_id ? editing.merchant : values.name })
     } else {
-      await withReminder(await createSubscription({ ...values, merchant: values.name }))
+      sub = await createSubscription({ ...values, merchant: values.name })
     }
+    await setPlanGroup(sub.id, group)
+    await withReminder(sub)
     buzz()
     reload()
   })
 
   const trackSuggestion = (s) => run(async () => {
-    const sub = await createSubscription({
-      name: s.merchant, merchant: s.merchant, amount: s.amount, billing_cycle: s.cycle,
-      next_billing_date: s.nextDate, detected_from_tx_id: s.txId,
-    })
-    await withReminder(sub)
+    const { sub, created } = await trackRecurring(s)
+    if (created) await withReminder(sub)
     reload()
   })
 
   const dismissSuggestion = (s) => run(async () => {
-    const settings = await getSettings()
-    await updateSettings({ dismissedSubscriptions: [...settings.dismissedSubscriptions, s.key] })
+    await dismissSuggestionKey(s.key)
+    reload()
+  })
+
+  const restoreDismissed = (s) => run(async () => {
+    await restoreSuggestion(s)
+    reload()
+  })
+
+  const changeGroup = (id, group) => run(async () => {
+    await setPlanGroup(id, group)
     reload()
   })
 
@@ -208,6 +217,6 @@ export default function useMoneyActions({ close, reload }) {
     undoState, dismissUndo, undoLast, run, refresh,
     adjust, confirmCount, acceptBankFigure, choosePocket, saveWithdrawal, assignSource, applyAtm, undoAtm,
     setDue, backToEstimate, cardPayment, removeAccount, removeCard, removeSubscription, removeBudget, removeGoal,
-    goalMoney, settle, toggleSubscription, saveSubscription, trackSuggestion, dismissSuggestion,
+    goalMoney, settle, toggleSubscription, saveSubscription, trackSuggestion, dismissSuggestion, restoreDismissed, changeGroup,
   }
 }

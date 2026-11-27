@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   lastAuditAt: null, // last time the daily audit ran
   smsPermission: false,
   dismissedSubscriptions: [], // keys of suggestions the user dismissed
+  planGroups: {}, // tracked item id or suggestion key -> 'EMI' | 'SUB', where the user chose the group
   cardAlerts: {}, // cardId -> { cycle, level } already notified
   hasSeenSmsPrompt: false,
   lockEnabled: false, // app lock on (uses the phone's own screen lock)

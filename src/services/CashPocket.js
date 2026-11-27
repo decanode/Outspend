@@ -1,7 +1,7 @@
 // Cash pocket (N6). Taking cash out is not spending: the money moves into a cash account, and it is
 // spent when a cash payment is recorded. One row describes the move: it leaves `account_id` and
 // arrives in `to_account_id`. Deleting or restoring that row therefore moves both sides together.
-import { isTransfer } from './Analytics'
+import { KIND, effectiveKind } from './MoneyKind'
 
 /** Stands for "the cash pocket" in an ingest plan, before the account id is known. */
 export const POCKET = 'POCKET'
@@ -31,7 +31,7 @@ export const isCashReversal = ({ type, raw_text }) =>
   (mentionsCashAtm(raw_text) || ATM_TXN.test(raw_text))
 
 /** A row that currently moves money into (or, for a reversal, out of) a cash account. */
-export const isCashMove = (t) => !!t.to_account_id && isTransfer(t)
+export const isCashMove = (t) => !!t.to_account_id && effectiveKind(t) === KIND.CASH
 
 /** The cash account withdrawals go into: the chosen one, else the oldest cash account. */
 export const pocketAccount = (accounts, preferredId = null) => {

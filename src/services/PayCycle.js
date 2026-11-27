@@ -1,5 +1,6 @@
-import { isTransfer } from './Analytics'
+import { KIND, effectiveKind, isPassRow, countedAmount } from './MoneyKind'
 import { isForeignCurrency } from '../regions'
+import { isIncomeValue, SALARY_CATEGORY } from '../constants/categories'
 
 // A "pay cycle" runs from one salary credit to the next, so spending is compared with the
 // income it is actually paid from. The boundary is the real salary transaction (so a payday
@@ -21,12 +22,28 @@ const sameSender = (merchant, key) => {
 
 /** Is this transaction a salary credit from the confirmed source? Card credits are never income. */
 export const isSalaryCredit = (t, source) =>
-  !!source && !!source.key && t.type === 'CREDIT' && !t.is_deleted && !t.card_id && !isTransfer(t) && !isForeignCurrency(t) &&
+  !!source && !!source.key && t.type === 'CREDIT' && !t.is_deleted && !t.card_id && effectiveKind(t) === KIND.INCOME && !isForeignCurrency(t) &&
+  !isPassRow(t) && countedAmount(t) > 0 && // money passing through (N10) is never salary
   sameSender(t.merchant, source.key)
+
+/**
+ * A salary credit starts a pay cycle unless the user gave it another income category (a bonus, say).
+ * No category, or an old spending one, changes nothing. Never decided by the amount.
+ */
+export const startsCycle = (t, source) =>
+  isSalaryCredit(t, source) && !(isIncomeValue(t.category) && t.category !== SALARY_CATEGORY)
+
+/**
+ * Whether to ask "Is this your regular salary?" after Salary was chosen for `t`: money received,
+ * with a sender that can be matched, who is not already the salary source. Only a Yes changes it.
+ */
+export const shouldAskSalary = (t, category, source) =>
+  category === SALARY_CATEGORY && t.merchant !== 'Unknown Vendor' && salaryKey(t.merchant).length >= 4 &&
+  isSalaryCredit(t, { key: salaryKey(t.merchant) }) && !isSalaryCredit(t, source)
 
 /** Timestamps (oldest first) of the salary credits that start a cycle. */
 export const salaryAnchors = (txs, source) => {
-  const times = txs.filter(t => isSalaryCredit(t, source)).map(t => t.timestamp).sort((a, b) => a - b)
+  const times = txs.filter(t => startsCycle(t, source)).map(t => t.timestamp).sort((a, b) => a - b)
   const anchors = []
   for (const ts of times) {
     if (!anchors.length || ts - anchors[anchors.length - 1] >= MIN_GAP_DAYS * DAY) anchors.push(ts)

@@ -215,3 +215,129 @@ Tests: __tests__/moneyPrivacyFixes.test.js. Rules and limits: DECISIONS.md T12.
 - Skipped message added by hand keeps its currency (EntryInput.skippedInitial/skippedFields).
 - Amount prefill in AccountForms/PlanForms uses fieldAmount. No shipped region has a decimal comma today, so the old bug was latent.
 - T10: Haptics.buzz() reads the `haptics` setting and never throws. Delete all data calls NotificationService.cancelAllReminders() (all scheduled notifications) right after the database wipe, after both confirmations; a failure is logged and the wipe continues.
+
+## T14: India merchant matcher (N13), API for T15
+`matchMerchant({ payee, vpa, text, region, type })` in `src/services/MerchantMatcher.js` (pure). Data: `src/regions/india/merchants.js`.
+- Inputs: all optional strings; `region` is the id and must be 'IN' (pass `getRegion().id`); pass the transaction `type`: anything other than DEBIT (or none) returns null. `text` is the raw message.
+- Returns null, or `{ kind, group, sub, displayName, confidence: 'sure'|'suggest', reason }`. `kind` is an N11 id; `group` and `sub` are N12 ids and are null unless kind is SPEND (LOAN too has no group).
+- `reason`: 'brand' (payee name), 'brand-with-clue' (lender plus EMI wording), 'upi-id', 'brand-in-text' (always suggest), 'wording' (SIP, EMI, loan, card bill, ATM).
+- Caller's job: apply the user's rule or choice first (it always wins); apply only 'sure' automatically, show 'suggest' for confirmation, ask on null; never rewrite existing history. `displayName` can be generic ('Lender', 'Insurance', 'SIP'), so do not rename the payee with it.
+- Order: payee brand, then UPI id, then wording in the payee. The message body is read for a purpose only when there is no payee (empty, 'Unknown Vendor', a bank or gateway name), so an unknown name, which may be a person, gives null. A UPI id there decides alone. With a known payee the body only supplies a lender's EMI clue.
+- Text is cut at advice or advert footers, and the user's own bank account or card name (including co-branded cards) is removed.
+- Whole words only, longest alias wins, equal-length disagreement gives null. `exact` entries (common words, names) need only business filler around them. Titles such as Mr or Smt give null. NACH/ACH/ECS alone gives null.
+- Tests: `__tests__/MerchantMatcher.test.js`.
+
+## T13 Money kinds and categories (2026-11-26)
+Tests: __tests__/moneyKinds.test.js. Schema v6 (additive): transactions.kind, kind_source, category_sub; merchant_rules.kind, category_sub; table categories. No stored row is rewritten by the upgrade.
+- services/MoneyKind.effectiveKind(row, linkedPayment) is the only decision. Order: stored kind if it fits the row (PASS and unfit values ignored); else transfer AUTO/USER -> CASH (with to_account_id) or TRANSFER; CREDIT -> INCOME; REFUND -> REFUND (INVEST when the linked payment is INVEST); DEBIT -> SPEND. For old rows this equals the v5 rules. isTransfer() = TRANSFER or CASH.
+- Fits: DEBIT SPEND/LOAN/INVEST/TRANSFER/CASH; CREDIT INCOME/REFUND/INVEST/TRANSFER; REFUND REFUND/INCOME/INVEST/TRANSFER. A debit with card-bill-payment text can never be LOAN.
+- Totals: spending = SPEND + LOAN - REFUND (spendEntries, entries carry kind and loan). loanTotal is inside spending, never added. incomeTotal = INCOME, not on a card. investedTotal = INVEST debits (your share) minus refunds linked to them, never below 0; other money back is neither subtracted nor income.
+- Salary detection and salary source need INCOME. Safe to spend, salary basis: invested money in the period is taken off left and spendable (inputs.invested), except a payment already counted as a bill. Budget basis: not taken off. An INVEST debit can settle a bill (paid_transfer).
+- The pocket receives a row only while it is CASH with to_account_id. Transfer pairing and old-ATM suggestions skip rows with a stored kind.
+- User choice: kind_source USER, or the transfer switch (USER/NOT; it clears a stored kind). Payee rules (RULE) never override either, never a cash move or withdrawal, and never make a card bill payment spending. Re-import creates and changes nothing for a seen message. A bank message merged into a hand entry keeps its category and kind (before: the guessed category replaced it). Merging doubles carries the hidden row's chosen kind.
+- A rule's kind reaches earlier payments only with applyKindToPast. Removing or deleting a rule leaves stamped kinds.
+- Categories: the stored value of a built-in is its name (the eight old strings unchanged), so budgets, filters, rules and old backups match exactly. Food sub-type is category_sub, counted only while the category is food. A custom category's value is its first name; rename changes the label only. Delete moves payments (deleted ones too) and rules to the chosen category in one write and removes that category's budget. "Other" cannot be hidden. Backup includes the table; restoring an older backup leaves it empty; Delete all data erases it.
+- Group bill PDF now leaves out transfers, cash moves and investments. CSV gained a last column Kind; JSON gained kind and categorySub.
+
+## T13 API for screens
+- Ids: constants/categories CATEGORY_ID, FOOD_SUB; services/MoneyKind KIND (PASS reserved, never offer it). MerchantMatcher's group/sub: store categoryValue(group) and category_sub = sub.
+- Kinds: effectiveKind(tx, linked) or data/kinds kindOf(tx); kindsFor(tx) = choices to offer; RULE_KINDS. data/kinds setKind(tx, kind|null); setPayeeUsual(tx, {kind, category, sub, merchant, remember, applyToPast}) (undefined = leave unchanged). data/transactions previewRule(rule) -> {matching, kindChanges}; show it before applyToPast. data/rules createRule/updateRule(.., {applyToPast, applyKindToPast}). Call afterChange() after any of these.
+- Totals: Analytics investedTotal, investedEntries, loanTotal; safeToSpend().inputs.invested.
+- Categories: show categoryLabel(value), never the raw value. pickerCategories() (visible), allCategories() (filters), categoryInfo(value) {value,id,label,icon,light,dark,hidden,isCustom}, FOOD_SUBS, subOf, categoryNameError, CUSTOM_ICONS, CUSTOM_COLORS; chart color: ActivityView.categoryChartColor(value, colors.chart). Pickers: 4 from SortQueue.likelyCategories plus More.
+- data/categories: observeCategories, addCategory, renameCategory, setCategoryHidden, categoryUsage, deleteCategory(value, moveTo). They refresh the in-memory list themselves (loaded at start in App.js).
+- Still to do in T16: the old CATEGORIES export (14 built-ins) shows no custom categories or renamed labels.
+
+## T15A Merchant list in the app, and old-payment review (2026-11-26)
+Tests: __tests__/merchantHook.test.js. No schema change.
+- services/MerchantSuggest.suggestionFor is the only path from the matcher to a row. New captures: user's rule (it wins entirely, even with no category) -> list, 'sure' only -> keyword category as before. The payee is never renamed and needs_review is never changed by the list. A stored kind from the list has kind_source 'LIST' (a later rule with applyKindToPast may replace it).
+- No suggestion when: not a DEBIT, deleted, cash move or withdrawal, kind_source USER, transfer AUTO or USER, a matching or stamped payee rule, matcher says CASH, or card-bill-payment text with any kind other than TRANSFER. transfer NOT: no kind change (category may still be offered).
+- Kind: offered only when the row has no stored kind, it differs from what the row counts as, and ruleKindFor allows it. SPEND is never written on an ordinary debit, so transfer pairing still sees it.
+- Category: only while the result counts as SPEND and the category is "open": empty, or source SMS with updated_at == created_at (never written since capture). So a category on an edited, hand-entered or merged row is never replaced. A stored value in the same group is kept (only a missing food sub-type is added). Hidden categories are not offered.
+- A bank message merged into a hand entry takes the list's 'sure' result only if the entry had no category and no kind.
+- Matcher: a payee, or whole UPI id name, that is only jio, oyo or gaana (digits aside) is 'suggest' unless the message has a clue word (AMBIGUOUS_ALONE in regions/india/merchants.js), a matching merchant UPI id backs the payee, or the payee has another word ("Jio India").
+- Review undo: journal in database.localStorage key 'review_undo' (the database's own key-value table: survives restart, erased by a database reset, not in backups), newest 10 applies, holding ids, old and new values and times. Written before the batch; removed if the batch fails. Undo restores a row only while every column the review wrote still holds that value; updated_at returns to the old time only if the row was not written since. A journal whose batch never ran matches nothing.
+
+## T15A API for screens
+- services/MerchantSuggest.suggestionFor(row, { rules }) -> null | { current: {kind, category, sub}, proposed: {kind, category, sub}, confidence: 'sure'|'suggest', reason, displayName }. Pure, compute on demand with the rules from data/rules (without them a rule's payee could get a suggestion). current.kind is the effective kind. Show category with categoryLabel. Never use displayName as the payee name.
+- To accept one suggestion on a row: data/review.applyReview([{ id: row.id, ...suggestion }]) (stores the kind as the user's choice, undoable), then afterChange().
+- data/review: listReview() -> [{ id, row, current, proposed, confidence, reason, displayName }], newest first. Preselect nothing, 'suggest' above all. applyReview(chosenItems) -> { applied, skipped } (one batch; changed items are skipped). reviewUndoInfo() -> { appliedAt, count } | null. undoReview() -> { restored, skipped }. Call afterChange() after apply and undo. The list is not live: reload it.
+
+## T15B Money passing through (N10) (2026-11-26)
+Files: services/PassThrough.js (all rules, pure), data/pass.js, services/MoneyKind.js (helpers). Tests: __tests__/passThrough.test.js. Schema v7 (additive): transactions.pass_amount; tables pass_records, pass_legs. The upgrade rewrites no row; rows without pass_amount total as before.
+- One path: pass_amount = the part of a payment held by legs. Analytics.shareOf = countedAmount = your part (my_share or amount) - pass_amount; incomeTotal and refunds subtract it too. A refund of a held purchase reduces totals only by the fraction that counted. Balances and card dues read `amount`, so they do not change.
+- Rows the app makes: source PASS (netted interest `pass_net_<id>` only while closed, dated at the last leg; write-off `pass_off_<id>`, dated when written off; no account or card, so only totals move; interest paid is category fees, write-off Other) and PASS_HAND (balance movement of a hand leg that has an account; pass_amount = amount, so counts nowhere). Both carry a stored kind. They are not captures: ignored by salary, subscriptions, unusual spend, leaks patterns, bill matching, group bill and tracking start.
+- Salary uses the unheld part (fully held = not salary). Subscription, unusual-spend, price-rise, repeat and small-buy patterns skip any payment with a held part. Bill matching sees only the unheld part. Transfer pairing skips held payments.
+- syncPass() is the only writer of pass_amount and the made rows; idempotent. It runs inside every data/pass write and in afterChange/afterLiveCapture.
+- Allocation: legs in creation order, never more than your part of a payment over all records (check and create share one database writer). A leg that no longer fits is wholly inactive with a problem (missing, deleted, foreign, direction, cash_move, too_big) and the payment counts again. A deleted linked payment keeps its stored value, so restore is exact. A hidden duplicate resolves to the kept payment (not rewritten; unmerge returns it).
+- Foreign currency is rejected. A cash withdrawal row is rejected (link the cash payment, or hand-enter with the cash account). Split: only your share can be linked; setSplits refuses a share below the held part.
+- State: personOwes = lent - returned - writtenOff; youOwe = borrowed - repaid. Closed = at least one active leg, both exactly zero, not reopened. Too much principal returned/repaid keeps it open (`over`): move the excess to extra. net = extra on money in - extra on money out.
+- Write off: all that is owed now, once (undo to redo). If money later comes back as principal the effective write-off shrinks. Undo removes its row.
+- Money you have: netWorth takes off held = max(0, youOwe - personOwes) per record. Card lender (in_card_dues not false): the part covered by that card's outstanding dues is not taken off again; each rupee of dues covers once. Paying that card bill without linking it as REPAID leaves the held amount taken off, so suggestions include it.
+- Hand match: same direction, same total, within 3 days, nothing of the payment linked. Until the user answers, both count. Replace links the payment and destroys the PASS_HAND row; "not the same" is remembered.
+- Reminders: 9:00 on each date, ids pass_return_<id> / pass_repay_<id>; refreshPassReminders cancels all pass_ ones and reschedules unsettled future ones (afterChange, refreshReminders, after restore). Delete all data already cancels everything and resets the database.
+- Backup includes both tables and pass_amount; older backups restore with none. CSV gained a last column "Passing through"; JSON passingThrough.
+
+## T15B API for screens
+- After every write below that returns ok, call afterChange(). Writes return { ok, id? } or { ok:false, reason }.
+- Read: data/pass fetchPass() -> {records, legs, txs, summaries}; fetchPassSummaries(); observePassRecords/observePassLegs. Summary: borrowed, lent, returned, repaid, extraReceived, extraPaid, net, netCounted, writtenOff, personOwes, youOwe, held, closed, balanced, over{returned,repaid}, askReturned ("Has the money come back?"), returnSettled, repaySettled, legs[{active, problem, txId, at}], problems.
+- Records: createRecord({title, person, lender, lender_card_id, in_card_dues, return_date, repay_date}), updateRecord, deleteRecord, reopenRecord, closeRecord, writeOff(id), undoWriteOff(id). For a card lender, ask "Is this already in the card's dues?" (No -> in_card_dues false).
+- Legs: addLeg(recordId, {role, transactionId, principal, extra}) or hand {role, principal, extra, timestamp, accountId}; updateLeg(legId, {principal, extra}); removeLeg(legId). linkableAmount(txId, role) for "Not my money"; PassThrough.suggestedSplit(summary, role, available) prefills; listLegSuggestions(recordId, role) (never auto-link). listHandMatches() -> [{legId, recordId, t}], then replaceHandLeg or rejectHandMatch.
+- MUST (Money screen): moneySummary({..., passing: summaries}) and show heldForLender; without `passing` the hero total ignores held money. data/balances getNetWorth already passes it. Section figures: PassThrough.passTotals(summaries). Today line: PassThrough.dueSoon(summaries).
+- Activity labels: pass_amount > 0 (rowSubtitle already words it). Rows with MoneyKind.isPassRow(t) must not offer edit, delete, kind, split or rename; open the record instead (sync restores amount, name, date, kind and deletion of PASS rows).
+
+## T16 Money kind, category and review screens (2026-11-26)
+Tests: __tests__/kindScreens.test.js. No schema change.
+- I-L-3: rows with isPassRow are skipped by rowsForRule (so rule preview and apply), suggestionFor (so review), ruleKindFor, setKind, setPayeeUsual, previewPayeeUsual, naming, setTransferFlag, assignWithdrawalSource, duplicate lists, merge and keep/reopen/unmerge, and cash history. A payment with pass_amount is not offered or given CASH (MoneyKind.choosableKinds), is not a cash-history candidate or reversal, and cannot be merged into a cash move (reason 'passing').
+- View logic is in services/KindView.js. Review effect = counted home-currency amount of items leaving spending, plus invested and loan sums; refunds of a payment turned into an investment are not included (the text says "about").
+- "Remember" from payment detail also puts the payment's category on the rule (a rule wins over the shop list even without a category).
+- Sort: a list suggestion and a chosen kind only fill the card; saving applies them. undoNaming also restores kind fields.
+- Quick add offers all kinds except CASH (it has its own withdrawal mode); data/entries.saveNewEntry saves the payee rule when asked.
+
+## T17 Passing-through screens and reminders (2026-11-26)
+Files: services/PassView.js (pure view rules, tests __tests__/passView.test.js), components/pass/. No data or schema change.
+- Role preset: money out = LENT (REPAID when something was passed on and is still owed to the lender); money in = BORROWED (RETURNED when the person owes, or borrowing and passing on both exist). New record: LENT or BORROWED.
+- Amounts are prefilled by suggestedSplit; with nothing outstanding for a return or repayment, all goes to the main amount (not interest). A payment entry can never exceed what is available.
+- Nothing is saved until the amounts are confirmed; if the first payment of a new record cannot be added, the new record is removed.
+- Notification permission is asked only after saving a new or changed date. Reminders follow through afterChange().
+- Editing or deleting a payment with pass_amount asks first (detail); the delete snackbar also says the record stops counting it (Activity swipe). PASS rows stay blocked (T16) and now offer "Open record".
+- Today reloads summaries and shows PassThrough.dueSoon lines only.
+
+## T18 Income categories (N15) (2026-11-26)
+Tests: __tests__/incomeCategories.test.js. Schema v8 (additive): transactions.gain_amount (optional number). The upgrade rewrites no row; backup carries it (all columns), older backups restore it empty, Delete all data resets it with the database.
+- Values: every income category value starts with `income:` (built-ins `income:salary|business|profit|freelance|interest|rent_received|other_income`; the user's own `income:<name>`), so it never collides with a spending value, a custom "Salary" included. No flag column. Names are unique per side. "Gifts and other income" and "Other" cannot be hidden. Delete moves rows only to the same side.
+- Fit: MoneyKind.categoryAllowed(row, value): income values only when effectiveKind is INCOME, spending values never on INCOME. Enforced in categorize (rules and keyword guesses), applyRuleToExisting (after the kind), naming, setPayeeUsual, buildEntry. Stored old values are never rewritten: an unchanged edit keeps them; changing kind leaves the stored value and views ignore a wrong-side one (spendEntries never returns an income category).
+- Income: Analytics.incomeEntries is the one path (INCOME rows + investment profit). Totals of old data are unchanged; rows without an income value group as UNCATEGORIZED ("No income category"). Lists, detail, category filter and CSV still show the stored old value.
+- Investment money back: gain_amount counts only while kind is stored INVEST and type is not DEBIT (statedGain); gainOf is additionally capped at amount - pass_amount. It is income (Profit); on a REFUND linked to an investment only amount - gain comes off invested. Spending and balances unchanged. data/kinds.setInvestReturn checks and writes in one writer; setKind to another kind clears it; merging duplicates carries it with the kind (undoable). N10 may link at most amount - gain (PassThrough.linkable); hand matches skip rows with a profit.
+- Exports: CSV new last column "Profit part", JSON profitPart, PDF report "Income by category".
+- Salary: startsCycle = isSalaryCredit and not (an income category other than Salary). Never by amount. isSalaryCredit (money from the sender, used by safe-to-spend) is unchanged. detectSalary skips other income categories. Limit: a bonus with no category from the salary sender, 15+ days after salary, still starts a cycle until it is given another income category. A custom income category used for salary does not start cycles. A payee rule giving the salary sender a non-Salary income category stops those rows starting cycles.
+
+## T18 API for screens
+- constants/categories: INCOME_CATEGORIES, INCOME_ID, SALARY_CATEGORY, PROFIT_CATEGORY, NO_INCOME_CATEGORY, isIncomeValue, isCatchAll; pickerCategories(income=false), allCategories(income=false); categoryInfo(v).isIncome. data/categories.addCategory({name, income}).
+- MoneyKind: takesIncomeCategory(row), categoryAllowed(row, value), canHaveGain(tx), gainOf, statedGain, gainProblem.
+- Chooser: components/CategoryPicker with `tx` follows what it counts as; pass `income` for drafts or a not-yet-saved kind; clear a draft category when categoryAllowed turns false. Kind chooser: KindSheet, unchanged. quickCategories(row, ...) follows the row's type and kind.
+- After saving a category call components/askSalary(tx, value, bumpPrefs).
+- Profit: show a row when effectiveKind is INVEST and canHaveGain(tx); open components/ProfitSheet({tx, onClose}) (saves and calls afterChange). KindView.gainText, gainErrorText.
+- Analytics: incomeEntries, incomeTotal, incomeByCategory; analyzePeriod().incomeCategories.
+
+## T19 One payment screen (2026-11-26)
+- services/PaymentScreen.js (pure): editPatch(tx, field, draftChanges, {now, decimal, decimals}) reuses EntryInput.buildEntry and returns only that editor's changed columns (amount|name|date|source|note); sets needs_review false. Only the date editor rejects a future date. amountAgainstSplit keeps others' parts and moves my_share (I-T8-3). rowsFor decides Category/Split rows.
+- data/paymentEdits.js: savePaymentPatch writes in one writer, refusing reason 'parts' | 'split' | 'pass_row'. trackEdit(tx, write, afterChange) returns {result, undo}; it notes changed columns of the payment and its cash reversals, split rows, and transfer pairs newly marked AUTO. undo is null when an account was created. undoEdit restores (split rows keep their ids; pass_amount is left to syncPass) only if all is still as the edit left it, else reason 'changed'. Call afterChange() after it.
+- data/kinds.setPayeeUsual: applyKindToPast only when a kind is passed.
+- components/Keypad.js is shared by Quick add and the amount editor. SplitSheet and ProfitSheet now take commit(message, write).
+
+## T20: EMIs and subscriptions (N16)
+- Why recurring payments were missed: one month not captured (gaps 30 and 61); other payments to the same payee moved the median (two loans from one lender, one-off buys); a changing reference number split one payee; any tracked item hid every other item from that payee. SIPs, transfers and card bills were also wrongly offered.
+- Eligible (`canRecur`): home-currency debit counted as SPEND or LOAN, no passing-through part, no cash move, not a card bill. Investment wording or a merchant-list INVEST/TRANSFER/CASH match excludes it unless a kind is stored.
+- Repeats: median +/-5% as before; gaps of one or two months with at least one single also count as monthly. Payments outside that cluster form a series only with 3+ charges of exactly one amount, every gap one or two months with at least one single.
+- References: runs of 6+ digits are dropped from payee names (not UPI ids), in detection and in bill matching.
+- EMI after one payment: `emiWording` (payee or message; offers and people excluded), within 70 days. NACH/ACH or a LOAN kind without wording is not enough. Group EMI = wording or LOAN kind.
+- Already tracked: same source payment, or same name. A second item at another amount is offered only if the tracked amount has its own payments outside that series. A close hand-typed name at the same amount (5%) also counts.
+- `trackRecurring` creates nothing when an item already stands for it (same source payment, or name + cycle + amount within 5%), so no double reserve or reminder. Renaming a found item keeps its payee.
+- Dismissals: old keys still apply; a payee with two series also gets `payee:cycle:amount` keys. "Offer again" removes them.
+- Groups: setting `planGroups` (user choice), else EMI/loan in the name or the source payment, else subscription. In backups; cleared by Delete all data. No schema change.
+- Every month: active items only, yearly / 12, card-bill-named items excluded. Today card: new items, or a bill not yet paid due in 0 to 3 days.
+- Still not detected: payments with no payee name (even with EMI wording; name it first); yearly bills with under a year of history (a 90-day import); one non-EMI payment; two charges only two months apart; amounts that vary over 5% around the median; a second bill among other payments with fewer than 3 exact charges; payee text that changes in other ways (short references, month names); quarterly or weekly cycles; items silent for 70 days (yearly 400).
+
+## I-O-4 Bottom panels stay above the keyboard (2026-11-27, lead)
+Fix. Before: the shared Sheet avoided the keyboard only on iOS. Now: KeyboardAvoidingView 'padding' on both platforms, and the panel can shrink and scroll in the space left. Files: src/components/ui.js. Not device-verified.
+I-O-4 follow-up (2026-11-27): audited every file with a Field or TextInput. Forms use the shared Sheet (fixed above); Quick add (TransactionForm) and Sort now also use 'padding' on Android instead of 'height'. The Activity search box is at the top of the screen and needs no change. Not device-verified.

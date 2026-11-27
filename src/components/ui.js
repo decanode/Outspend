@@ -9,12 +9,13 @@ import { palettes, type, spacing, radius } from '../theme/tokens'
 import { makeStyles, useTheme } from '../theme/ThemeContext'
 import useReduceMotion from './useReduceMotion'
 
-export const Button = ({ title, onPress, variant = 'primary', disabled, style }) => {
+export const Button = ({ title, onPress, variant = 'primary', disabled, style, accessibilityLabel }) => {
   const styles = useStyles()
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={disabled}
+      accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       style={[styles.button, variant === 'primary' && styles.buttonPrimary, variant === 'ghost' && styles.buttonGhost, disabled && { opacity: 0.4 }, style]}
@@ -75,7 +76,7 @@ export const Dropdown = ({ label, value, options, onChange, style }) => {
  * Date field with the system calendar. value/onChange use 'YYYY-MM-DD' strings so forms keep
  * their existing parsing. Dates are built in local time (no UTC shifting).
  */
-export const DateField = ({ label, value, onChange, minimumDate, maximumDate, style }) => {
+export const DateField = ({ label, value, onChange, minimumDate, maximumDate, style, placeholder }) => {
   const styles = useStyles()
   const { colors, scheme } = useTheme()
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '')
@@ -112,7 +113,7 @@ export const DateField = ({ label, value, onChange, minimumDate, maximumDate, st
     <View style={style}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TouchableOpacity accessibilityRole="button" style={[styles.input, styles.dateRow]} onPress={open}>
-        <Text style={styles.dateText}>{current.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+        <Text style={styles.dateText}>{!parts && placeholder ? placeholder : current.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
         <Ionicons name="calendar-outline" size={20} color={colors.mute} />
       </TouchableOpacity>
     </View>
@@ -156,7 +157,9 @@ export const Sheet = ({ visible, onClose, title, children }) => {
   const reduceMotion = useReduceMotion()
   return (
     <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Android needs this too: a Modal drawn edge to edge is not resized for the keyboard. 'padding' only adds
+          the height the keyboard really covers, so a window that does resize is not lifted twice. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <View style={styles.sheet}>
           {title ? <Text style={styles.sheetTitle} accessibilityRole="header">{title}</Text> : null}
@@ -264,7 +267,7 @@ const useStyles = makeStyles(({ colors }) => ({
   backdrop: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.xl,
-    maxHeight: '85%', borderColor: colors.line, borderWidth: 1,
+    maxHeight: '85%', flexShrink: 1, borderColor: colors.line, borderWidth: 1,
   },
   sheetTitle: { ...type.title, color: colors.ink, marginBottom: spacing.lg },
   snackbar: {

@@ -1,6 +1,7 @@
-import { spendEntries, aggregateSpend, incomeTotal, shareOf } from './Analytics'
+import { spendEntries, aggregateSpend, incomeTotal, incomeByCategory, shareOf } from './Analytics'
 import { scaled, dateLocale, isForeignCurrency } from '../regions'
 import { shiftCycle, cycleLength } from './PayCycle'
+import { isOrdinaryPayment } from './MoneyKind'
 
 const DAY = 86400000
 
@@ -102,7 +103,7 @@ export const analyzePeriod = (txs, period, now = Date.now()) => {
     if (dt.getDay() === 0 || dt.getDay() === 6) weekend += e.amount
     else weekday += e.amount
     tod[timeBucket(dt.getHours())] += e.amount
-    if (e.amount < smallLimit) { small.count++; small.total += e.amount }
+    if (e.amount < smallLimit && isOrdinaryPayment(e.t)) { small.count++; small.total += e.amount }
   }
   small.share = cur.total > 0 ? Math.round((small.total / cur.total) * 100) : 0
   const patternTotal = weekend + weekday
@@ -121,6 +122,7 @@ export const analyzePeriod = (txs, period, now = Date.now()) => {
     delta: cur.total - prev.total,
     deltaPct: pct(cur.total - prev.total, prev.total),
     income,
+    incomeCategories: incomeByCategory(txs, period.start, period.end),
     net: income - cur.total,
     savingsRate: income > 0 ? Math.round(((income - cur.total) / income) * 100) : null,
     avgPerDay: cur.total / elapsed,

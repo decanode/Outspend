@@ -8,6 +8,7 @@ import { writeArchive, restoreArchive, cleanupRestore } from './BackupArchive'
 import { buildBackupObject, restoreBackupObject, validateBackup, backupSettings, currentReceiptPaths, backupCounts } from './Backup'
 import { updateSettings } from './Settings'
 import { wipeAppFiles } from './DataWipe'
+import { refreshPassReminders } from './NotificationService'
 
 export { photoSummary } from './BackupArchive'
 export const MIN_PASSPHRASE = 8
@@ -80,6 +81,8 @@ export const restoreEncryptedBackup = async (file, passphrase) => {
     randomBytes: getRandomBytes, validate: validateBackup, currentReceiptPaths, replaceData: restoreBackupObject,
   })
   await updateSettings({ ...backupSettings(data), isOnboarded: true })
+  // The passing-through reminders on this phone now belong to the restored records.
+  await refreshPassReminders().catch(e => console.error('Reminders not updated', e))
   // Only the picker's own copy, never the user's original.
   if (file.path.startsWith(RNFS.CachesDirectoryPath)) await remove(file.path).catch(() => {})
   return counts

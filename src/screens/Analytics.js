@@ -16,6 +16,8 @@ import { observeBudgets } from '../data/budgets'
 import { Button, EmptyState } from '../components/ui'
 import { SegmentedControl } from '../components/kit'
 import AllCharts from './AllCharts'
+import { periodKindNotes } from '../services/KindView'
+import { categoryLabel, UNCATEGORIZED, NO_INCOME_CATEGORY } from '../constants/categories'
 import Story from './Story'
 
 /** transactions: all non-deleted rows (history is needed for comparisons and leaks). */
@@ -48,7 +50,8 @@ const Insights = ({ transactions, budgets, subscriptions, now }) => {
   const leak = useMemo(() => leakText(findLeaks(plain, period, { subscriptions: plainSubs, now }).headline), [plain, period, plainSubs, now])
   const slides = useMemo(() => storySlides(buildStory(plain, period, { now }), now), [plain, period, now])
 
-  const empty = a.total === 0 && a.income === 0
+  const kindNotes = useMemo(() => periodKindNotes(plain, period), [plain, period])
+  const empty = a.total === 0 && a.income === 0 && kindNotes.length === 0
   const arrow = (icon, label, enabled, onPress) => (
     <TouchableOpacity onPress={onPress} disabled={!enabled} style={[styles.arrow, !enabled && styles.arrowOff]} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !enabled }}>
       <Ionicons name={icon} size={22} color={colors.ink} />
@@ -78,6 +81,7 @@ const Insights = ({ transactions, budgets, subscriptions, now }) => {
             <Text style={styles.total}>{formatMoney(a.total)}</Text>
             <Text style={[styles.change, { color: colors[change.tone] }]}>{change.text}</Text>
           </View>
+          {kindNotes.map(n => <Text key={n.key} style={styles.note}>{n.text}</Text>)}
 
           {a.foreign > 0 ? (
             <Text style={styles.note}>
@@ -93,7 +97,7 @@ const Insights = ({ transactions, budgets, subscriptions, now }) => {
               {a.categories.map(c => (
                 <View key={c.name} style={styles.catRow} accessible>
                   <View style={[styles.swatch, { backgroundColor: categoryChartColor(c.name, colors.chart) }]} />
-                  <Text style={styles.catName}>{c.name}</Text>
+                  <Text style={styles.catName}>{categoryLabel(c.name)}</Text>
                   <Text style={styles.catShare}>{a.total > 0 ? `${Math.round((c.amount / a.total) * 100)}%` : ''}</Text>
                   <Text style={styles.catAmount}>{formatMoney(c.amount)}</Text>
                 </View>
@@ -102,6 +106,23 @@ const Insights = ({ transactions, budgets, subscriptions, now }) => {
           ) : null}
         </>
       )}
+
+      {a.incomeCategories.length > 0 ? (
+        <View>
+          <Text style={styles.heading} accessibilityRole="header">Income by category, {formatMoney(a.income)}</Text>
+          {a.incomeCategories.map(c => {
+            const label = c.name === UNCATEGORIZED ? NO_INCOME_CATEGORY : categoryLabel(c.name)
+            return (
+              <View key={c.name} style={styles.catRow} accessible>
+                <View style={[styles.swatch, { backgroundColor: categoryChartColor(c.name, colors.chart) }]} />
+                <Text style={styles.catName}>{label}</Text>
+                <Text style={styles.catShare}>{a.income > 0 ? `${Math.round((c.amount / a.income) * 100)}%` : ''}</Text>
+                <Text style={styles.catAmount}>{formatMoney(c.amount)}</Text>
+              </View>
+            )
+          })}
+        </View>
+      ) : null}
 
       {leak ? (
         <View style={styles.leak} accessible>

@@ -2,6 +2,7 @@ import { Q } from '@nozbe/watermelondb'
 import { database } from '../db'
 import { col, toPlain, watch } from './util'
 import { findStoredDuplicates } from '../services/DuplicateGuard'
+import { KIND, choosableKinds, effectiveKind, isPassRow } from '../services/MoneyKind'
 
 const txs = () => col('transactions')
 const byId = async (id) => {
@@ -30,7 +31,7 @@ export const listSuspectedDuplicates = async () => {
   const out = []
   for (const d of rows) {
     const original = await byId(d.dup_of)
-    if (original && !original.is_deleted) out.push(pairOf(d, original, false, splitIds))
+    if (original && !original.is_deleted && !isPassRow(d) && !isPassRow(original)) out.push(pairOf(d, original, false, splitIds))
   }
   return out
 }
@@ -40,7 +41,7 @@ export const listOldDuplicateCandidates = async () => {
   const rows = await txs().query(Q.where('is_deleted', false)).fetch()
   const models = new Map(rows.map(r => [r.id, r]))
   const splitIds = await splitIdSet()
-  return findStoredDuplicates(rows.map(toPlain))
+  return findStoredDuplicates(rows.map(toPlain).filter(t => !isPassRow(t)))
     .map(p => pairOf(models.get(p.duplicateId), models.get(p.originalId), p.strong, splitIds))
 }
 
@@ -60,11 +61,19 @@ const touch = (model, fields) => model.prepareUpdate(r => { Object.assign(r, fie
 export const mergeDuplicate = async (hideId, keepId) => {
   const [hide, keep] = await Promise.all([byId(hideId), byId(keepId)])
   if (!hide || !keep || hide.id === keep.id || hide.is_deleted || keep.is_deleted) return { ok: false, reason: 'missing' }
+  if (isPassRow(hide) || isPassRow(keep)) return { ok: false, reason: 'pass_row' }
+  // A link on the hidden payment moves to the kept one, which therefore must not be a cash move.
+  if (hide.pass_amount > 0 && effectiveKind(keep) === KIND.CASH) return { ok: false, reason: 'passing' }
   if ((await col('splits').query(Q.where('transaction_id', hide.id)).fetchCount()) > 0) return { ok: false, reason: 'has_splits' }
   const pointing = await txs().query(Q.or(Q.where('linked_transaction_id', hide.id), Q.where('dup_of', hide.id))).fetch()
   const changes = new Map()
   const change = (model, fields) => changes.set(model, { ...changes.get(model), ...fields })
   change(hide, { is_deleted: true, dup_state: 'MERGED', dup_of: keep.id })
+  // A kind the user chose on the hidden row moves to the kept one, unless the user chose there too.
+  const offered = hide.pass_amount > 0 ? choosableKinds(keep).filter(k => k !== KIND.CASH) : choosableKinds(keep)
+  if (hide.kind_source === 'USER' && keep.kind_source !== 'USER' && offered.includes(hide.kind)) {
+    change(keep, { kind: hide.kind, kind_source: 'USER', gain_amount: hide.gain_amount ?? null })
+  }
   if (keep.dup_of === hide.id) change(keep, { dup_state: 'KEPT', dup_of: null })
   for (const row of pointing) {
     if (row.id === keep.id) continue
@@ -75,7 +84,7 @@ export const mergeDuplicate = async (hideId, keepId) => {
   return { ok: true }
 }
 
-const MERGE_FIELDS = ['is_deleted', 'dup_state', 'dup_of', 'linked_transaction_id']
+const MERGE_FIELDS = ['is_deleted', 'dup_state', 'dup_of', 'linked_transaction_id', 'kind', 'kind_source', 'gain_amount']
 
 /**
  * mergeDuplicate that can be taken back exactly: the row is flagged again and moved links return.
@@ -99,6 +108,7 @@ export const undoMerge = async (undo) => {
 const decide = async (id, fields) => {
   const row = await byId(id)
   if (!row) return { ok: false, reason: 'missing' }
+  if (isPassRow(row)) return { ok: false, reason: 'pass_row' }
   await database.write(() => database.batch(touch(row, fields)))
   return { ok: true }
 }

@@ -1,10 +1,15 @@
 // Which tracked subscriptions are still to be paid, and which payments already paid them.
 // This is what stops a paid bill being subtracted twice (once as spending, once as reserved).
 
-import { spendEntries, isTransfer } from './Analytics'
+import { spendEntries } from './Analytics'
+import { countsAsSpending, isPassRow, withoutPassed, passedOf, countedAmount } from './MoneyKind'
+import { isCashMove } from './CashPocket'
 import { isForeignCurrency } from '../regions'
 import { dayNumber, startOfDay, endDayNumber, normName } from './DayMath'
-import { intendedDay } from './SubscriptionDetector'
+import { intendedDay, isCardBillName, stripRefs } from './SubscriptionDetector'
+
+// Reference numbers in a payee differ every month and are not part of its name.
+const payeeName = (s) => normName(stripRefs(s))
 
 export const OVERDUE_GRACE_DAYS = 3
 
@@ -12,12 +17,11 @@ export const OVERDUE_GRACE_DAYS = 3
 const WINDOWS = { MONTHLY: { early: 10, late: 5 }, YEARLY: { early: 20, late: 15 } }
 const EXACT_NAME_RANGE = [0.6, 1.6] // payment / tracked amount: allows price changes and variable bills
 const PARTIAL_NAME_TOLERANCE = 0.05
-const CARD_BILL = /credit\s*card|\bcard\s*(?:bill|payment|dues?)\b|\bcc\s*(?:bill|payment|dues?)\b/i
 
 const windowFor = (sub) => WINDOWS[sub.billing_cycle] || WINDOWS.MONTHLY
 
 /** A card bill is never reserved: the card's purchases already count as spending. */
-export const isCardBill = (sub) => CARD_BILL.test(`${sub.name || ''} ${sub.merchant || ''}`)
+export const isCardBill = (sub) => isCardBillName(`${sub.name || ''} ${sub.merchant || ''}`)
 
 // Month arithmetic from the stored date with the day clamped (31 Jan -> 28 Feb, not 3 Mar).
 const shiftMonths = (ts, months) => {
@@ -50,8 +54,8 @@ export const occurrencesBetween = (sub, fromDay, toDay) => {
 /** How well a payment's name and amount fit a subscription; null when they do not. */
 export const matchScore = (sub, payment) => {
   if (!(sub.amount > 0)) return null
-  const wanted = [normName(sub.merchant), normName(sub.name)].filter(Boolean)
-  const got = [normName(payment.t.merchant), normName(payment.merchant)].filter(Boolean)
+  const wanted = [payeeName(sub.merchant), payeeName(sub.name)].filter(Boolean)
+  const got = [payeeName(payment.t.merchant), payeeName(payment.merchant)].filter(Boolean)
   const ratio = payment.t.amount / sub.amount
   const diff = Math.abs(ratio - 1)
   if (got.some(g => wanted.includes(g))) {
@@ -64,11 +68,14 @@ export const matchScore = (sub, payment) => {
 /** Debits that can settle a bill: spend entries, plus own-account transfers (which are not spending). */
 const paymentCandidates = (txs, from, to) => {
   const spends = spendEntries(txs, from, to)
-    .filter(e => e.t.type === 'DEBIT')
-    .map(e => ({ t: e.t, merchant: e.merchant, spent: e.amount, transfer: false }))
+    .filter(e => e.t.type === 'DEBIT' && !isPassRow(e.t))
+    // Matching sees only what is not passing through (N10).
+    .map(e => ({ t: withoutPassed(e.t), merchant: e.merchant, spent: e.amount, transfer: false }))
+  // A bill can also be paid by a transfer or an investment (a monthly SIP): neither is spending.
   const transfers = txs
-    .filter(t => !t.is_deleted && t.type === 'DEBIT' && isTransfer(t) && !t.to_account_id && !isForeignCurrency(t) && t.timestamp >= from && t.timestamp < to)
-    .map(t => ({ t, merchant: t.merchant, spent: t.amount, transfer: true }))
+    .filter(t => !t.is_deleted && t.type === 'DEBIT' && !countsAsSpending(t) && !isCashMove(t) && !isForeignCurrency(t) && t.timestamp >= from && t.timestamp < to &&
+      !isPassRow(t) && !(passedOf(t) && !(countedAmount(t) > 0)))
+    .map(t => ({ t: withoutPassed(t), merchant: t.merchant, spent: withoutPassed(t).amount, transfer: true }))
   return [...spends, ...transfers].map(p => ({ ...p, day: dayNumber(p.t.timestamp) }))
 }
 

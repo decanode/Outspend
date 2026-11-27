@@ -1,6 +1,7 @@
 import { Q } from '@nozbe/watermelondb'
 import { database } from '../db'
 import { col, toPlain } from './util'
+import { fetchPassSummaries } from './pass'
 import { balanceCheck } from '../services/BalanceCheck'
 import { netWorth, cardDue } from '../services/CardDues'
 
@@ -45,7 +46,7 @@ export const undoAcceptedBalance = async ({ accountId, previous }) => {
 export const getNetWorth = async () => {
   const { accounts, cards } = await lists()
   const txs = (await col('transactions').query(Q.where('is_deleted', false)).fetch()).map(toPlain)
-  return netWorth({ accounts, cards, txs })
+  return netWorth({ accounts, cards, txs, passing: await fetchPassSummaries() })
 }
 
 export const getCardDue = async (cardId) => {

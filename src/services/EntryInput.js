@@ -5,7 +5,8 @@ import { tagsToString } from './Planning'
 import { likelyCategories } from './SortQueue'
 import { periodNoun } from './TodayText'
 import { UNKNOWN_VENDOR } from './RuleEngine'
-import { CATEGORY_NAMES } from '../constants/categories'
+import { pickerCategories, subOf, isIncomeValue } from '../constants/categories'
+import { kindsFor, categoryAllowed, takesIncomeCategory } from './MoneyKind'
 
 const MAX_WHOLE_DIGITS = 10
 
@@ -83,7 +84,7 @@ export const entryTimestamp = (date, { original = null, now }) => {
 
 /**
  * Validate the form. draft: { mode: 'payment' | 'withdrawal', direction: 'DEBIT' | 'CREDIT', amount (keypad text),
- * merchant, category, date, notes, tags, accountId, cardId, cash }. Returns { values } or { error }.
+ * merchant, category, sub, kind, rememberKind, date, notes, tags, accountId, cardId, cash }. Returns { values } or { error }.
  * `cash` and `withdrawal` in values are routing flags for data/entries.saveNewEntry.
  */
 export const buildEntry = (draft, initial, { now, decimal, decimals }) => {
@@ -98,17 +99,28 @@ export const buildEntry = (draft, initial, { now, decimal, decimals }) => {
   // A refund stays a refund while it is still marked as money received.
   let type = 'DEBIT'
   if (draft.direction === 'CREDIT') type = initial.type === 'REFUND' ? 'REFUND' : 'CREDIT'
+  // An income category is saved only on income, and the reverse. What a stored payment already had
+  // stays while the form leaves it and the direction alone, so editing never drops an old value.
+  const kept = initial.id && type === initial.type && draft.category === initial.category && !draft.kind
+  const row = { type, raw_text: initial.raw_text, transfer: initial.transfer, kind: draft.kind || initial.kind }
+  const category = kept || categoryAllowed(row, draft.category) ? draft.category : null
   const values = {
     amount,
     merchant: draft.merchant.trim() || UNKNOWN_VENDOR,
     type,
-    category: draft.category,
+    category,
     timestamp: when.timestamp,
     notes: draft.notes.trim() || null,
     tags: tagsToString(draft.tags) || null,
     account_id: draft.accountId,
     // Card payments and refunds already on a card keep it: card dues depend on it.
     card_id: type === 'DEBIT' || type === initial.type ? draft.cardId : null,
+  }
+  const sub = subOf(category, draft.sub)
+  if (sub || initial.category_sub) values.category_sub = sub
+  if (draft.kind && kindsFor({ type, raw_text: initial.raw_text }).includes(draft.kind)) {
+    values.kind = draft.kind
+    if (draft.rememberKind) values.rememberKind = true
   }
   if (draft.cash) values.cash = true
   return { values }
@@ -134,6 +146,7 @@ export const previewLine = (result, preview, amount) => {
 /** The categories shown as one-tap choices. A chosen category outside them takes the last place. */
 export const quickCategories = (tx, history, now, selected = null, n = 4) => {
   const likely = likelyCategories(tx, history, now, n)
-  const picks = [...new Set([...likely, ...CATEGORY_NAMES])].slice(0, n)
-  return !selected || picks.includes(selected) ? picks : [...picks.slice(0, -1), selected]
+  const income = takesIncomeCategory(tx)
+  const picks = [...new Set([...likely, ...pickerCategories(income).map(c => c.value)])].slice(0, n)
+  return !selected || picks.includes(selected) || isIncomeValue(selected) !== income ? picks : [...picks.slice(0, -1), selected]
 }

@@ -1,11 +1,13 @@
 // Pure view logic for the Activity tab (list, Insights, story): filter choices and chips, day
 // totals, row wording, category chart colors and the plain sentences built from N4/N5 data.
 
-import { CATEGORIES, UNCATEGORIZED } from '../constants/categories'
-import { isTransfer, shareOf, formatMoney, monthBounds } from './Analytics'
+import { UNCATEGORIZED, allCategories, categoryInfo, categoryLabel, isKnownCategory } from '../constants/categories'
+import { palettes } from '../theme/tokens'
+import { isTransfer, formatMoney, monthBounds } from './Analytics'
+import { KIND, effectiveKind, passedOf, countedAmount, gainOf } from './MoneyKind'
 import { isCashMove } from './CashPocket'
 import { periodLabel, isCurrentPeriod } from './Insights'
-import { UNASSIGNED, DEFAULT_FILTERS } from './LedgerFilter'
+import { UNASSIGNED, DEFAULT_FILTERS, signedSpend } from './LedgerFilter'
 import { isForeignCurrency, dateLocale } from '../regions'
 import { dayLabel, startOfDay, SOURCE_LABELS } from '../utils/format'
 
@@ -15,9 +17,16 @@ const CHART_SLOTS = {
   [UNCATEGORIZED]: 5, 'Bills & Utilities': 6, Healthcare: 7, Other: 8,
 }
 
-/** The chart color of a category. `palette` is theme colors.chart. Unknown names use the grey. */
-export const categoryChartColor = (name, palette) =>
-  palette[Object.prototype.hasOwnProperty.call(CHART_SLOTS, name) ? CHART_SLOTS[name] : CHART_SLOTS[UNCATEGORIZED]]
+/**
+ * The chart color of a category. `palette` is theme colors.chart: it supplies the nine first colors
+ * and says which theme is on. Later groups and the user's categories bring their own. Unknown names
+ * use the grey.
+ */
+export const categoryChartColor = (name, palette) => {
+  if (Object.prototype.hasOwnProperty.call(CHART_SLOTS, name)) return palette[CHART_SLOTS[name]]
+  if (!isKnownCategory(name)) return palette[CHART_SLOTS[UNCATEGORIZED]]
+  return categoryInfo(name)[palette[0] === palettes.dark.chart[0] ? 'dark' : 'light']
+}
 
 export const TYPE_OPTIONS = [
   { value: 'ALL', label: 'All types' }, { value: 'DEBIT', label: 'Expenses' },
@@ -47,11 +56,13 @@ export const accountOptions = (accounts, cards) => [
   { value: UNASSIGNED, label: 'Not linked to an account' },
 ]
 
-export const categoryOptions = () => [
-  { value: null, label: 'All categories' },
-  ...CATEGORIES.map(c => ({ value: c.name, label: c.name })),
-  { value: UNCATEGORIZED, label: 'Uncategorised' },
-]
+export const categoryOptions = (type = 'ALL') => {
+  // Hidden ones too: old payments use them. Income shows income categories, spending its own.
+  const spending = type === 'CREDIT' ? [] : allCategories().map(c => ({ value: c.value, label: c.label }))
+  const earned = type === 'DEBIT' || type === 'REFUND' ? []
+    : allCategories(true).map(c => ({ value: c.value, label: type === 'CREDIT' ? c.label : `${c.label} (income)` }))
+  return [{ value: null, label: 'All categories' }, ...spending, ...earned, { value: UNCATEGORIZED, label: 'Uncategorised' }]
+}
 
 export const tagOptions = (tags) => [{ value: null, label: 'All tags' }, ...tags.map(t => ({ value: t, label: `#${t}` }))]
 
@@ -81,21 +92,32 @@ export const daySections = (txs, limit, now = Date.now()) => {
     map.get(key).data.push(t)
   }
   // Totals cover the whole day, also when paging cuts a day in two.
+  const byId = new Map(txs.map(t => [t.id, t]))
   for (const t of txs) {
     const s = map.get(startOfDay(t.timestamp))
-    if (!s || isTransfer(t) || isForeignCurrency(t)) continue
-    if (t.type === 'DEBIT') s.total += shareOf(t)
-    else if (t.type === 'REFUND') s.total -= t.amount
+    if (s && !isForeignCurrency(t)) s.total += signedSpend(t, byId.get(t.linked_transaction_id))
   }
   return [...map.values()]
 }
 
-export const rowKind = (t) => (isCashMove(t) ? 'cash' : isTransfer(t) ? 'transfer' : 'normal')
+/** How a list row looks: 'cash', 'transfer' (also investments: not spending, shown muted) or 'normal'. */
+/** All of your part of this row is passing through (N10), so none of it counts. */
+const allPassing = (t) => passedOf(t) > 0 && !(countedAmount(t) > 0)
+
+export const rowKind = (t) => (isCashMove(t) ? 'cash' : allPassing(t) || isTransfer(t) || effectiveKind(t) === KIND.INVEST ? 'transfer' : 'normal')
 
 export const rowSubtitle = (t) => {
   const kind = rowKind(t)
-  const parts = [kind === 'cash' ? 'Cash to pocket, not spending' : kind === 'transfer' ? 'Transfer, not spending' : t.category || UNCATEGORIZED]
+  let away = effectiveKind(t) === KIND.INVEST ? 'Investment, not spending' : 'Transfer, not spending'
+  if (gainOf(t) > 0) away = `Investment, ${formatMoney(gainOf(t))} profit counted as income`
+  if (allPassing(t)) away = 'Passing through, not counted'
+  const parts = [kind === 'cash' ? 'Cash to pocket, not spending' : kind === 'transfer' ? away : t.category ? categoryLabel(t.category) : UNCATEGORIZED]
+  // What else the row is: loan payments are inside spending, income is not spending.
+  const counted = kind === 'normal' ? effectiveKind(t) : null
+  if (counted === KIND.LOAN) parts.push('Loan payment')
+  if (counted === KIND.INCOME) parts.push('Income, not spending')
   parts.push(SOURCE_LABELS[t.source] || t.source)
+  if (passedOf(t) && !allPassing(t)) parts.push(`${formatMoney(passedOf(t))} passing through`)
   if (t.my_share !== null && t.my_share !== undefined) parts.push(`your share ${formatMoney(t.my_share)}`)
   return parts.filter(Boolean).join(', ')
 }
@@ -162,11 +184,13 @@ const slideFor = (card, story, now) => {
         detail: [compared, partial].filter(Boolean).join(' ') || null,
       }
     }
-    case 'category':
+    case 'category': {
+      const spent = categoryLabel(card.name)
       return {
-        headline: card.after ? `After ${card.after.toLowerCase()}, ${card.name} took the biggest bite.` : `${card.name} took the biggest bite.`,
-        figure: formatMoney(card.amount), label: `on ${card.name}`, detail: `That is ${card.sharePct}% of your spending.`,
+        headline: card.after ? `After ${categoryLabel(card.after).toLowerCase()}, ${spent} took the biggest bite.` : `${spent} took the biggest bite.`,
+        figure: formatMoney(card.amount), label: `on ${spent}`, detail: `That is ${card.sharePct}% of your spending.`,
       }
+    }
     case 'merchant':
       return { headline: `Your top spot was ${card.name}.`, figure: formatMoney(card.amount), label: `at ${card.name}`, detail: `${plural(card.count, 'payment')}.` }
     case 'no_spend':

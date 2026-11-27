@@ -1,6 +1,7 @@
 // The words and rows of the Today screen, built from the safeToSpend result. Pure.
 // Nothing here recalculates money: every number comes from the result. Wording never shames.
-import { formatMoney, spendEntries, isTransfer } from './Analytics'
+import { formatMoney, spendEntries } from './Analytics'
+import { KIND, effectiveKind, countsAsSpending } from './MoneyKind'
 import { dateLocale, isForeignCurrency } from '../regions'
 
 export const shortDay = (ts) => new Date(ts).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
@@ -84,7 +85,7 @@ export const paydayLine = (salary) => {
 export const todaySpends = (txs, start, end) => {
   const counted = spendEntries(txs, start, end).map(e => ({ t: e.t, amount: e.amount }))
   const foreign = txs
-    .filter(t => !t.is_deleted && t.type !== 'CREDIT' && !isTransfer(t) && isForeignCurrency(t) && t.timestamp >= start && t.timestamp < end)
-    .map(t => ({ t, amount: t.type === 'REFUND' ? -t.amount : t.amount }))
+    .filter(t => !t.is_deleted && countsAsSpending(t) && isForeignCurrency(t) && t.timestamp >= start && t.timestamp < end)
+    .map(t => ({ t, amount: effectiveKind(t) === KIND.REFUND ? -t.amount : t.amount }))
   return [...counted, ...foreign].sort((a, b) => b.t.timestamp - a.t.timestamp)
 }

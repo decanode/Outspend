@@ -93,7 +93,8 @@ function CardFormBody({ visible, onClose, onSave, onDelete, card }) {
 
 export const SubscriptionForm = (props) => (props.visible ? <SubscriptionFormBody {...props} /> : null)
 
-function SubscriptionFormBody({ visible, onClose, onSave, subscription }) {
+function SubscriptionFormBody({ visible, onClose, onSave, subscription, group: initialGroup = 'SUB' }) {
+  const [group, setGroup] = useState(initialGroup)
   const [name, setName] = useState(subscription ? subscription.name : '')
   const [amount, setAmount] = useState(subscription ? fieldAmount(subscription.amount) : '')
   const [cycle, setCycle] = useState(subscription ? subscription.billing_cycle : 'MONTHLY')
@@ -103,14 +104,18 @@ function SubscriptionFormBody({ visible, onClose, onSave, subscription }) {
   const submit = () => {
     const amt = parseAmount(amount)
     const when = pickedBillingDate(date, subscription, new Date().setHours(12, 0, 0, 0))
-    if (!name.trim()) return setError('Give the subscription a name.')
+    if (!name.trim()) return setError('Give it a name.')
     if (!amt) return setError('Enter the amount.')
     if (!when) return setError('Date must be a real date like 2026-11-05.')
-    onSave({ name, amount: amt, billing_cycle: cycle, next_billing_date: when })
+    onSave({ name, amount: amt, billing_cycle: cycle, next_billing_date: when, group })
   }
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={subscription ? 'Edit subscription' : 'Add subscription'}>
+    <Sheet visible={visible} onClose={onClose} title={subscription ? 'Edit EMI or subscription' : 'Add EMI or subscription'}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        <Chip label="EMI or loan" selected={group === 'EMI'} onPress={() => setGroup('EMI')} />
+        <Chip label="Subscription or bill" selected={group === 'SUB'} onPress={() => setGroup('SUB')} />
+      </View>
       <Field label="Name" value={name} onChangeText={setName} placeholder="Netflix" style={{ marginBottom: 12 }} />
       <Field label={`Amount (${currencySymbolFor()})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={{ marginBottom: 12 }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>

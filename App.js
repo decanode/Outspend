@@ -23,6 +23,7 @@ import Onboarding from './src/screens/Onboarding'
 import ErrorBoundary from './src/components/ErrorBoundary'
 import { AppContext } from './src/AppContext'
 import { loadSettings, updateSettings, resetSettings } from './src/services/Settings'
+import { loadCategories } from './src/data/categories'
 import { getAccessState, ensureTrialStarted } from './src/services/BillingService'
 // Importing BackgroundSync defines the background task at module scope, as the OS requires.
 import { registerBackgroundSync } from './src/services/BackgroundSync'
@@ -168,6 +169,7 @@ export default function App() {
     let cancelled = false
     ;(async () => {
       const settings = await loadSettings()
+      await loadCategories().catch(e => console.error('Could not load categories', e))
       applyRegionSettings({ region: settings.region || guessRegionId(Intl.DateTimeFormat().resolvedOptions().locale), currency: settings.currency, numberStyle: settings.numberStyle })
       if (settings.isOnboarded) await ensureTrialStarted()
       const nextAccess = await getAccessState()

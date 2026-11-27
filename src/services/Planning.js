@@ -1,5 +1,7 @@
 import { addCycle } from './SubscriptionDetector'
 import { scaled, isForeignCurrency } from '../regions'
+import { isIncomeValue, SALARY_CATEGORY } from '../constants/categories'
+import { KIND, effectiveKind, isPassRow, withoutPassed } from './MoneyKind'
 
 const DAY = 86400000
 const startOfDay = (ts) => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime() }
@@ -17,8 +19,12 @@ const median = (nums) => {
  */
 export const detectSalary = (txs, now = Date.now()) => {
   const groups = new Map()
-  for (const t of txs) {
-    if (t.is_deleted || t.type !== 'CREDIT' || t.card_id || isForeignCurrency(t) ||t.transfer === 'AUTO' || t.transfer === 'USER' || t.amount < scaled(5000)) continue
+  for (const row of txs) {
+    if (isPassRow(row)) continue
+    const t = withoutPassed(row)
+    // A credit the user put in another income category is not a salary to suggest.
+    if (isIncomeValue(t.category) && t.category !== SALARY_CATEGORY) continue
+    if (t.is_deleted || t.type !== 'CREDIT' || t.card_id || isForeignCurrency(t) || effectiveKind(t) !== KIND.INCOME || t.amount < scaled(5000)) continue
     const key = norm(t.merchant)
     if (!key || key === 'unknownvendor') continue
     if (!groups.has(key)) groups.set(key, [])

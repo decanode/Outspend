@@ -56,7 +56,7 @@ export const TRANSFER_PAIR_WINDOW_MS = 12 * 60 * 60 * 1000
  * Returns [{ debitId, creditId }].
  */
 export const findTransferPairs = (txs, windowMs = TRANSFER_PAIR_WINDOW_MS) => {
-  const pool = txs.filter(t => !t.is_deleted && !t.transfer && owner(t))
+  const pool = txs.filter(t => !t.is_deleted && !t.transfer && !t.kind && !t.pass_amount && owner(t)) // a chosen kind or an N10 link is already judged
   const debits = pool.filter(t => t.type === 'DEBIT').sort((a, b) => a.timestamp - b.timestamp)
   const credits = pool.filter(t => t.type === 'CREDIT')
   const used = new Set()

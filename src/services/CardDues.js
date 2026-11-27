@@ -2,6 +2,7 @@
 import { accountBalance, isTransfer } from './Analytics'
 import { isCardPaymentText } from './TransferDetector'
 import { isForeignCurrency } from '../regions'
+import { heldDeduction } from './PassThrough'
 
 /** The bank ("paid towards your card") and the card issuer ("payment received") may both report one payment. */
 export const PAYMENT_NOTICE_WINDOW_MS = 3 * 86400000
@@ -79,8 +80,9 @@ const unmatchedWithdrawals = (accounts, txs) => {
 /**
  * Money you have minus what you owe on cards. A cash account never counts below zero (that only
  * means cash you already had was never entered). All inputs are plain objects; txs = every live row.
+ * `passing` = N10 record summaries: money held for lenders is not yours (see heldDeduction).
  */
-export const netWorth = ({ accounts, cards, txs }) => {
+export const netWorth = ({ accounts, cards, txs, passing = [] }) => {
   const balances = accounts.map(a => ({ id: a.id, type: a.type, balance: round(accountBalance(a, txs)) }))
   const unmatched = unmatchedWithdrawals(accounts, txs)
   const unmatchedById = new Set(unmatched.map(t => t.id))
@@ -91,5 +93,6 @@ export const netWorth = ({ accounts, cards, txs }) => {
   const assets = round(balances.reduce((s, a) => s + (a.type === 'CASH' ? Math.max(a.balance, 0) : a.balance), 0) - unmatchedCash)
   const cardDues = cards.map(c => ({ id: c.id, ...cardDue(c, txs) }))
   const dues = round(cardDues.reduce((s, d) => s + d.outstanding, 0))
-  return { total: round(assets - dues), assets, dues, balances, cardDues, unmatchedCash, unmatchedIds: unmatched.map(t => t.id) }
+  const lenders = heldDeduction(passing, cardDues)
+  return { total: round(assets - dues - lenders.deducted), assets, dues, heldForLender: lenders.held, heldDeducted: lenders.deducted, balances, cardDues, unmatchedCash, unmatchedIds: unmatched.map(t => t.id) }
 }

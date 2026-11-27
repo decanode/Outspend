@@ -1,5 +1,7 @@
-import { UNCATEGORIZED } from '../constants/categories'
+import { UNCATEGORIZED, PROFIT_CATEGORY, isIncomeValue, subOf } from '../constants/categories'
+import { categoryWithSub } from './KindView'
 import { isTransfer, shareOf } from './Analytics'
+import { KIND, effectiveKind, isSpendingKind, passedOf, gainOf } from './MoneyKind'
 import { isForeignCurrency } from '../regions'
 import { parseTags } from './Planning'
 
@@ -27,21 +29,29 @@ export const filterTransactions = (txs, f) => {
   return txs.filter(t => {
     if (t.timestamp < f.from) return false
     if (f.type !== 'ALL' && t.type !== f.type) return false
-    if (f.category && (t.category || UNCATEGORIZED) !== f.category) return false
+    // An investment return with a profit part is also found under Profit.
+    if (f.category && (t.category || UNCATEGORIZED) !== f.category && !(f.category === PROFIT_CATEGORY && gainOf(t) > 0)) return false
     if (f.account && !matchesAccount(t, f.account)) return false
     if (f.tag && !parseTags(t.tags).includes(f.tag)) return false
     if (f.show === 'NO_RECEIPT' && (t.type !== 'DEBIT' || t.receipt_path)) return false
     if (f.show === 'TRANSFERS' && !isTransfer(t)) return false
     if (f.show === 'HIDE_TRANSFERS' && isTransfer(t)) return false
-    if (q && !`${t.merchant} ${t.category || ''} ${t.notes || ''} ${t.tags || ''} ${t.amount}`.toLowerCase().includes(q)) return false
+    // Search finds a category by its present name too (a renamed one keeps its stored value).
+    // An income value is found by its label only, so "income" does not match every one of them.
+    if (q && !`${t.merchant} ${(!isIncomeValue(t.category) && t.category) || ''}${t.category ? categoryWithSub(t.category, subOf(t.category, t.category_sub)) : ''} ${t.notes || ''} ${t.tags || ''} ${t.amount}`.toLowerCase().includes(q)) return false
     return true
   })
 }
 
-/** What a set of transactions adds up to as spending: transfers and other currencies never count. */
-export const spentIn = (txs) =>
-  txs.reduce((sum, t) => {
-    if (isTransfer(t) || isForeignCurrency(t)) return sum
-    if (t.type === 'DEBIT') return sum + shareOf(t)
-    return t.type === 'REFUND' ? sum - t.amount : sum
-  }, 0)
+/** What a set of transactions adds up to as spending: only spending kinds, home currency only. */
+export const spentIn = (txs) => {
+  const byId = new Map(txs.map(t => [t.id, t]))
+  return txs.reduce((sum, t) => (isForeignCurrency(t) ? sum : sum + signedSpend(t, byId.get(t.linked_transaction_id))), 0)
+}
+
+/** One row's part of a list total: your share of spending, minus money back, else nothing. */
+export const signedSpend = (t, linked = null) => {
+  const kind = effectiveKind(t, linked)
+  if (!isSpendingKind(kind)) return 0
+  return kind === KIND.REFUND ? -(t.amount - passedOf(t)) : shareOf(t)
+}

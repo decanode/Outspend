@@ -9,6 +9,7 @@ import { detectSubscriptions } from './SubscriptionDetector'
 import { pocketAccount } from './CashPocket'
 import { formatMoney, isForeignCurrency } from '../regions'
 import { formatDate } from '../utils/format'
+import { categoryLabel } from '../constants/categories'
 
 export const PREVIEW_ROWS = 3
 export const TYPE_LABELS = { SAVINGS: 'Savings', WALLET: 'Wallet', CASH: 'Cash' }
@@ -55,8 +56,8 @@ export const dueAmount = (outstanding) => ({
 })
 
 /** Hero total plus account and card rows. All inputs are plain objects; txs = every live balance row. */
-export const moneySummary = ({ accounts, cards, txs, checks = [], pocketId = null, now = Date.now() }) => {
-  const worth = netWorth({ accounts, cards, txs })
+export const moneySummary = ({ accounts, cards, txs, checks = [], pocketId = null, passing = [], now = Date.now() }) => {
+  const worth = netWorth({ accounts, cards, txs, passing })
   const balances = new Map(worth.balances.map(b => [b.id, b.balance]))
   const checkById = new Map(checks.map(c => [c.accountId, c]))
   const dues = new Map(worth.cardDues.map(d => [d.id, d]))
@@ -79,6 +80,8 @@ export const moneySummary = ({ accounts, cards, txs, checks = [], pocketId = nul
   const unmatched = new Set(worth.unmatchedIds)
   return {
     total: worth.total,
+    heldForLender: worth.heldForLender,
+    heldDeducted: worth.heldDeducted,
     accountRows,
     cardRows,
     unmatchedCash: worth.unmatchedCash,
@@ -98,7 +101,7 @@ export const budgetView = ({ budgets, txs, salarySource, now = Date.now() }) => 
     const overall = !!status.overall && b.id === status.overall.id
     return {
       id: b.id,
-      title: overall ? (onCycle ? 'Cycle cap' : 'Monthly cap') : b.category,
+      title: overall ? (onCycle ? 'Cycle cap' : 'Monthly cap') : categoryLabel(b.category),
       left: b.remaining < 0 ? `${formatMoney(b.remaining)} over` : `${formatMoney(b.remaining)} left`,
       detail: `${BUDGET_WORDS[b.level]}. Spent ${formatMoney(b.spent)} of ${formatMoney(b.amount)}`,
       allowance: overall && b.level !== 'over'

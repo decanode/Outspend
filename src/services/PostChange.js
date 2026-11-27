@@ -1,7 +1,8 @@
 import { reconcileTransfers } from '../data/transfers'
 import { fetchTransactionsBetween } from '../data/transactions'
 import { detectAnomalies } from './Anomaly'
-import { checkBudgets, notifyAlert } from './NotificationService'
+import { checkBudgets, notifyAlert, refreshPassReminders } from './NotificationService'
+import { syncPass } from '../data/pass'
 import { refreshWidget } from './WidgetSync'
 import { getSettings } from './Settings'
 
@@ -13,6 +14,9 @@ const swallow = (label) => (e) => console.error(`${label} failed`, e)
  */
 export const afterChange = async () => {
   await reconcileTransfers().catch(swallow('Transfer pairing'))
+  // N10: a linked payment may have been deleted, restored, merged, split or edited.
+  await syncPass().catch(swallow('Passing-through update'))
+  await refreshPassReminders().catch(swallow('Passing-through reminders'))
   await checkBudgets().catch(swallow('Budget check'))
   await refreshWidget().catch(swallow('Widget refresh'))
 }
@@ -23,6 +27,7 @@ export const afterChange = async () => {
  */
 export const afterLiveCapture = async (createdTx) => {
   await reconcileTransfers().catch(swallow('Transfer pairing'))
+  await syncPass().catch(swallow('Passing-through update'))
   const settings = await getSettings()
   if (settings.alertsAnomaly && createdTx.some(t => t.type === 'DEBIT')) {
     try {

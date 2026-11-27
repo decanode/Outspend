@@ -31,3 +31,27 @@ Shared-file rule: `App.js` and `package.json` belong to T1 in wave 1. Later task
 - T8 also: I-T5-1 and the T8 half of I-T6-1 (theme sheets), cash payments via recordCashPayment, cash withdrawal entry.
 - T9 also: I-L-1, I-L-2, theme switch, reduce motion in the shared Sheet.
 - T12 also: I-T4-1, I-T7-2, I-T6-2.
+
+## Round 2
+| Wave | ID | Task | Owns | Needs |
+|---|---|---|---|---|
+| 6 | T13 | N11 + N12 logic and data (additive migration, compatibility with old categories, totals) | db, data, existing services, constants/categories.js | - |
+| 6 | T14 | N13 India list + matcher as new pure files | new files under src/regions/india/ and src/services/MerchantMatcher.js, their tests | - |
+| 7 | T15 | Hook matcher into capture, old-payment preview/apply/undo, N10 logic and data | ingest, data, services | T13, T14 |
+| 8 | T16 | Screens for kinds, categories, custom categories, payee purpose, old-payment review | screens, components | T15 |
+| 9 | T17 | N10 screens and reminders | screens, components | T16 |
+| 10 | R2 | Release APK with the same key. Ask the owner before installing over the app that now holds real data | - | T17 |
+- T15 split: T15A matcher hook + old-payment review (ingest, rules, new data/review.js; no schema change); T15B N10 logic and data (db, analytics, daily services, backup, wipe, reminders). They run in parallel.
+
+## Round 3
+| ID | Task | Needs |
+|---|---|---|
+| T18 | N15 income categories (logic, data, pickers, Insights) | - |
+| T19 | N14 one payment screen | T18 |
+| R3 | Release APK 1.2.0 with the same key; back up first, ask before installing | T19 |
+
+## Round 4
+| ID | Task | Needs |
+|---|---|---|
+| T20 | N16 subscriptions and EMIs: detection and screens | - |
+| R4 | Release 1.3.0; back up first, ask before installing | T20 |

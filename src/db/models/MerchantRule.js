@@ -7,4 +7,6 @@ export default class MerchantRule extends Model {
   @field('pattern') pattern
   @field('mapped_merchant') mapped_merchant
   @field('category') category
+  @field('kind') kind
+  @field('category_sub') category_sub
 }

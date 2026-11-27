@@ -8,13 +8,13 @@ import { myShareAfterSplit } from '../services/Planning'
 import { amountToInput } from '../services/EntryInput'
 import { fetchSplitsFor, setSplits, clearSplits } from '../data/splits'
 import { parseAmount } from '../utils/format'
-import { buzz } from '../services/Haptics'
+import { splitRefusedText } from '../services/PassView'
 
 /**
  * Record who else a payment was for. Their parts are tracked as money owed to you, and
  * Analytics counts only your own share.
  */
-export default function SplitSheet({ transaction: tx, onClose, onChanged }) {
+export default function SplitSheet({ transaction: tx, onClose, commit }) {
   const styles = useStyles()
   const [rows, setRows] = useState([{ person: '', amount: '' }])
   const [settledTotal, setSettledTotal] = useState(0)
@@ -53,16 +53,13 @@ export default function SplitSheet({ transaction: tx, onClose, onChanged }) {
   const save = async () => {
     if (!filled.length) return setError('Add a name and an amount for at least one person.')
     if (share === null) return setError(`Their parts can't add up to more than ${money(tx.amount)}.`)
-    const ok = await setSplits(tx, filled.map(r => ({ person: r.person, amount: parseAmount(r.amount) })))
-    if (!ok) return setError('Those amounts do not fit this payment.')
-    buzz()
-    if (onChanged) onChanged()
+    const ok = await commit('Split saved.', () => setSplits(tx, filled.map(r => ({ person: r.person, amount: parseAmount(r.amount) }))))
+    if (ok === false) return setError(splitRefusedText(tx))
     onClose()
   }
 
   const clear = async () => {
-    await clearSplits(tx)
-    if (onChanged) onChanged()
+    await commit('Split removed.', () => clearSplits(tx))
     onClose()
   }
 

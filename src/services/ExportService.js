@@ -5,6 +5,7 @@ import { fetchLiveTransactions } from '../data/transactions'
 import { col } from '../data/util'
 import { toCsv, toJson, buildBillHtml, buildReportHtml } from './ExportFormat'
 import { analyzePeriod, periodLabel } from './Insights'
+import { countsAsSpending, isPassRow, passedOf, countedAmount, withoutPassed } from './MoneyKind'
 
 const accountNames = async () => {
   const [accounts, cards] = await Promise.all([col('accounts').query().fetch(), col('credit_cards').query().fetch()])
@@ -39,10 +40,11 @@ export const exportTransactionsToJSON = async () => {
 export const exportGroupBillPdf = async ({ start, end, categories, rangeLabel }) => {
   const all = await sortedTransactions()
   const txs = all.filter(t =>
-    t.type === 'DEBIT' &&
+    t.type === 'DEBIT' && countsAsSpending(t) && // not transfers, cash moves or investments
     t.timestamp >= start && t.timestamp < end &&
-    (!categories || categories.includes(t.category || 'Uncategorized'))
-  )
+    (!categories || categories.includes(t.category || 'Uncategorized')) &&
+    !isPassRow(t) && !(passedOf(t) && !(countedAmount(t) > 0)) // N10: money passing through is not on a bill
+  ).map(withoutPassed)
   if (!txs.length) return { count: 0 }
   const { uri } = await Print.printToFileAsync({ html: buildBillHtml(txs, { rangeLabel }) })
   await shareAsync(uri, { UTI: 'com.adobe.pdf', mimeType: 'application/pdf', dialogTitle: 'Share bill' })

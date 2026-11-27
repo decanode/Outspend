@@ -1,5 +1,6 @@
 // Calendar-day helpers. Days are counted from local calendar dates, never from elapsed
 // milliseconds, so 23 and 25 hour days (daylight saving) cannot shift a count.
+import { isPassRow } from './MoneyKind'
 
 const DAY = 86400000
 const HALF_DAY = DAY / 2
@@ -28,7 +29,7 @@ export const endDayNumber = (end) => dayNumber(end + HALF_DAY)
 export const firstCapturedDay = (txs, now = Date.now()) => {
   let first = null
   for (const t of txs) {
-    if (t.is_deleted || t.timestamp > now) continue
+    if (t.is_deleted || t.timestamp > now || isPassRow(t)) continue // rows N10 made are not captures
     if (first === null || t.timestamp < first) first = t.timestamp
   }
   return first === null ? null : startOfDay(first)

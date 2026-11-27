@@ -1,6 +1,6 @@
 import { setRegion } from '../src/regions'
 import { palettes } from '../src/theme/tokens'
-import { CATEGORIES, UNCATEGORIZED } from '../src/constants/categories'
+import { CATEGORIES, UNCATEGORIZED, CUSTOM_COLORS } from '../src/constants/categories'
 import { DEFAULT_FILTERS } from '../src/services/LedgerFilter'
 import { makePeriod } from '../src/services/Insights'
 import { buildStory, comparePeriod } from '../src/services/Story'
@@ -16,10 +16,11 @@ const NOW = at(10, 26)
 let id = 0
 const tx = (timestamp, amount, extra = {}) => ({ id: `t${++id}`, timestamp, amount, type: 'DEBIT', merchant: 'Shop', category: 'Shopping', source: 'MANUAL', is_deleted: false, ...extra })
 
-test.each(['light', 'dark'])('the nine categories get nine different colors (%s)', (scheme) => {
+test.each(['light', 'dark'])('every category and Uncategorized get different colors (%s)', (scheme) => {
   const names = [...CATEGORIES.map(c => c.name), UNCATEGORIZED]
-  expect(names).toHaveLength(9)
-  expect(new Set(names.map(n => categoryChartColor(n, palettes[scheme].chart))).size).toBe(9)
+  expect(names).toHaveLength(15)
+  const colors = names.map(n => categoryChartColor(n, palettes[scheme].chart))
+  expect(new Set([...colors, ...CUSTOM_COLORS.map(c => c[scheme])]).size).toBe(15 + CUSTOM_COLORS.length)
   expect(categoryChartColor('Unknown one', palettes[scheme].chart)).toBe(categoryChartColor(UNCATEGORIZED, palettes[scheme].chart))
 })
 

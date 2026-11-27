@@ -1,6 +1,7 @@
-import { KEYWORD_CATEGORIES } from '../constants/categories'
+import { KEYWORD_CATEGORIES, subOf } from '../constants/categories'
 import { extractVpa } from './RegexEngine'
 import { getRegion } from '../regions'
+import { categoryAllowed, ruleKindFor } from './MoneyKind'
 
 export const UNKNOWN_VENDOR = 'Unknown Vendor'
 
@@ -51,10 +52,16 @@ export const keywordCategory = (text) => {
  */
 export const categorize = (tx, rules = []) => {
   const rule = findRule(rules, tx)
+  // A rule's category, or a keyword guess, is used only on the side it belongs to (N15).
+  const row = { type: tx.type, raw_text: tx.raw_text, transfer: tx.transfer }
+  const fit = (category, kind = null) => (category && categoryAllowed({ ...row, kind: ruleKindFor(kind, row) }, category) ? category : null)
   if (rule) {
+    const own = fit(rule.category, rule.kind)
     return {
       merchant: rule.mapped_merchant || tx.merchant,
-      category: rule.category || keywordCategory(rule.mapped_merchant) || null,
+      category: own || fit(keywordCategory(rule.mapped_merchant), rule.kind),
+      category_sub: subOf(own, rule.category_sub),
+      kind: rule.kind || null, // the payee's usual kind; ruleKindFor says whether a row takes it
       merchant_rule_id: rule.id || null,
       needs_review: false,
     }
@@ -62,7 +69,9 @@ export const categorize = (tx, rules = []) => {
   const known = tx.merchant && tx.merchant !== UNKNOWN_VENDOR
   return {
     merchant: tx.merchant,
-    category: known ? keywordCategory(`${tx.merchant} ${tx.raw_text || ''}`) : null,
+    category: known ? fit(keywordCategory(`${tx.merchant} ${tx.raw_text || ''}`)) : null,
+    category_sub: null,
+    kind: null,
     merchant_rule_id: null,
     needs_review: !known,
   }

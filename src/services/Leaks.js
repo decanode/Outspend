@@ -2,6 +2,7 @@
 
 import { spendEntries } from './Analytics'
 import { analyzePeriod } from './Insights'
+import { isOrdinaryPayment } from './MoneyKind'
 import { scaled } from '../regions'
 import { dayNumber, addDays, normName, isKnownMerchant } from './DayMath'
 
@@ -42,7 +43,7 @@ const groupByMerchant = (entries, nameOf) => {
  */
 export const priceRises = (txs, period, subscriptions = []) => {
   const entries = spendEntries(txs, addDays(period.start, -HISTORY_DAYS), period.end)
-    .filter(e => e.t.type === 'DEBIT' && e.t.amount > 0)
+    .filter(e => e.t.type === 'DEBIT' && e.t.amount > 0 && isOrdinaryPayment(e.t))
     .sort((a, b) => a.t.timestamp - b.t.timestamp)
   const tracked = new Set(
     subscriptions.filter(s => s.is_active).flatMap(s => [normName(s.merchant), normName(s.name)]).filter(Boolean)
@@ -71,7 +72,7 @@ export const priceRises = (txs, period, subscriptions = []) => {
 
 /** Places paid at least REPEAT_MIN_COUNT times in the period, biggest total first. */
 export const repeatMerchants = (txs, period) => {
-  const entries = spendEntries(txs, period.start, period.end).filter(e => e.amount > 0)
+  const entries = spendEntries(txs, period.start, period.end).filter(e => e.amount > 0 && isOrdinaryPayment(e.t))
   const out = []
   for (const { name, list } of groupByMerchant(entries, e => e.merchant).values()) {
     const total = list.reduce((s, e) => s + e.amount, 0)

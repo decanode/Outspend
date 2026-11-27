@@ -4,6 +4,7 @@ import { col, toPlain, watch } from './util'
 import { accountBalance } from '../services/Analytics'
 import { pocketAccount, isCashWithdrawal, isCashReversal, CASH_MERCHANT } from '../services/CashPocket'
 import { getSettings, updateSettings } from '../services/Settings'
+import { isPassRow } from '../services/MoneyKind'
 import { createTransaction, updateTransaction } from './transactions'
 
 const POCKET_NAME = 'Cash'
@@ -102,14 +103,18 @@ export const recordCashWithdrawal = async ({ amount, fromAccountId = null, cardI
 
 /** Say which account a withdrawal came from (see netWorth().unmatchedIds). */
 export const assignWithdrawalSource = async (txId, accountId) => {
-  await updateTransaction(await col('transactions').find(txId), { account_id: accountId })
+  const tx = await col('transactions').find(txId)
+  if (isPassRow(tx)) return
+  await updateTransaction(tx, { account_id: accountId })
   // Money given back for this withdrawal returns to the same account.
   const reversals = await col('transactions')
     .query(Q.where('linked_transaction_id', txId), Q.where('to_account_id', Q.notEq(null))).fetch()
   for (const r of reversals) await updateTransaction(r, { account_id: accountId })
 }
 
-const oldWithdrawal = (t) => !t.transfer && !t.to_account_id && isCashWithdrawal(t)
+// A payment linked by N10 (or a row it made) never becomes a cash move: that would drop the link.
+const passLinked = (t) => isPassRow(t) || t.pass_amount > 0
+const oldWithdrawal = (t) => !passLinked(t) && !t.transfer && !t.kind && !t.to_account_id && isCashWithdrawal(t)
 
 /**
  * Withdrawals saved before the cash pocket existed and still counted as spending. Nothing changes
@@ -138,7 +143,7 @@ export const applyAtmHistory = async (ids) => {
   const pocket = await ensureCashPocket(Date.now())
   const chosenIds = new Set(chosen.map(t => t.id))
   const reversals = (await col('transactions').query(Q.where('is_deleted', false), Q.where('type', 'REFUND')).fetch())
-    .filter(r => chosenIds.has(r.linked_transaction_id) && !r.transfer && isCashReversal(r))
+    .filter(r => chosenIds.has(r.linked_transaction_id) && !passLinked(r) && !r.transfer && isCashReversal(r))
   const rows = [...chosen, ...reversals]
   await database.write(() =>
     database.batch(...rows.map(t => t.prepareUpdate(r => {

@@ -5,8 +5,9 @@
 // of that same money, less what was spent today. When today's share is used up the number is 0
 // and the mood is never 'on_track', even if the pot still has money for later days.
 
-import { aggregateSpend, spendEntries } from './Analytics'
+import { aggregateSpend, spendEntries, investedTotal } from './Analytics'
 import { OVERALL, goalProgress } from './Budgets'
+import { countedAmount } from './MoneyKind'
 import { resolveMonthPeriod, isSalaryCredit, cycleLength } from './PayCycle'
 import { makePeriod } from './Insights'
 import { currencyInfo, homeCurrency } from '../regions'
@@ -75,7 +76,7 @@ const dayFigures = ({ left, todayNet, spendable, daysLeft, totalDays }) => {
 export const salaryInPeriod = (txs, source, period) =>
   txs
     .filter(t => isSalaryCredit(t, source) && t.timestamp >= period.start && t.timestamp < period.end)
-    .reduce((s, t) => s + t.amount, 0)
+    .reduce((s, t) => s + countedAmount(t), 0)
 
 const chooseBasis = (txs, budgets, salarySource, period) => {
   const cap = budgets.find(b => b.category === OVERALL && b.amount > 0)
@@ -156,10 +157,16 @@ export const safeToSpend = ({ txs, budgets = [], goals = [], subscriptions = [],
   const reservedBills = round(bills.reserved)
   const paidByTransfer = round(bills.paidByTransfer)
   const paidBills = round(bills.paidInSpend + bills.paidByTransfer)
+  // Money invested is not spending, but it has left the salary, so it is not free to spend. A budget
+  // caps spending only. An investment already counted as a paid bill is not taken off again.
+  const billTx = new Set(bills.bills.map(b => b.paidTxId).filter(Boolean))
+  const invested = chosen.basis === 'salary'
+    ? round(investedTotal(txs.filter(t => !billTx.has(t.id)), period.start, period.end))
+    : 0
   // Bills paid as transfers are not in `spent`, so they are taken off here, exactly once.
-  const left = round(chosen.amount - spent - reservedBills - paidByTransfer - goalTotal)
+  const left = round(chosen.amount - spent - reservedBills - paidByTransfer - goalTotal - invested)
   // Paid and unpaid bills are both excluded, so paying a bill does not move the pot.
-  const spendable = round(chosen.amount - goalTotal - reservedBills - paidBills)
+  const spendable = round(chosen.amount - goalTotal - reservedBills - paidBills - invested)
 
   return {
     ...common,
@@ -175,6 +182,7 @@ export const safeToSpend = ({ txs, budgets = [], goals = [], subscriptions = [],
       reservedBills,
       paidBills,
       paidByTransfer,
+      invested,
       goals: goalTotal,
       goalItems,
     },

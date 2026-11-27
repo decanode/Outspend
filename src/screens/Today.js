@@ -26,15 +26,21 @@ import { confirmSalarySource, dismissSalaryCandidate } from '../data/payCycle'
 import { observeBudgets } from '../data/budgets'
 import { observeGoals } from '../data/goals'
 import { observeSubscriptions } from '../data/subscriptions'
+import { recurringCard } from '../services/RecurringView'
+import { suggestionsFrom } from '../services/MoneyView'
+import { observePassRecords, observePassLegs, fetchPassSummaries } from '../data/pass'
+import { dueSoon } from '../services/PassThrough'
+import { dueLines } from '../services/PassView'
+import RecordPage from '../components/pass/RecordPage'
 import { observeLiveTransactions } from '../data/transactions'
 import { toPlain } from '../data/util'
-import { CATEGORIES } from '../constants/categories'
+import { categoryInfo, categoryLabel } from '../constants/categories'
 import { useApp } from '../AppContext'
 
 const DAY = 86400000
 const latest = (ts) => Math.max(ts, Date.now())
 
-const categoryIcon = (name) => `${(CATEGORIES.find(c => c.name === name) || CATEGORIES[CATEGORIES.length - 1]).icon}-outline`
+const categoryIcon = (name) => `${categoryInfo(name).icon}-outline`
 
 /** "Now", refreshed when the app or this tab comes back and when the date changes. */
 const useNow = (navigation) => {
@@ -52,7 +58,7 @@ const useNow = (navigation) => {
   return now
 }
 
-const Today = ({ navigation, txs, budgets, goals, subscriptions }) => {
+const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, passLegs }) => {
   const styles = useStyles()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -64,16 +70,19 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions }) => {
   const [requestDelete, undoBar] = useDeleteWithUndo()
   const { bumpPrefs, pendingSalary, clearPendingSalary } = useApp()
 
-  const { now, result, salarySource, payday, candidate, spends, waiting, hasAny } = useMemo(() => {
+  const { now, result, salarySource, payday, candidate, spends, waiting, recurring, hasAny } = useMemo(() => {
     // A payment saved since the last tick must not look like it is in the future.
     const at = latest(clock)
     const settings = peekSettings()
     const plain = txs.map(toPlain)
     const salary = detectSalary(plain.filter(t => t.type === 'CREDIT' && t.timestamp >= at - 200 * DAY), at)
+    const subs = subscriptions.map(toPlain)
+    const found = suggestionsFrom(plain, { existing: subs, dismissed: settings.dismissedSubscriptions, now: at })
     return {
       now: at,
+      recurring: recurringCard({ subs, txs: plain, newCount: found.length, now: at }),
       result: safeToSpend({
-        txs: plain, budgets: budgets.map(toPlain), goals: goals.map(toPlain), subscriptions: subscriptions.map(toPlain),
+        txs: plain, budgets: budgets.map(toPlain), goals: goals.map(toPlain), subscriptions: subs,
         salarySource: settings.salarySource, now: at,
       }),
       salarySource: settings.salarySource,
@@ -86,6 +95,18 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions }) => {
   }, [txs, budgets, goals, subscriptions, clock])
 
   const byId = useMemo(() => new Map(txs.map(t => [t.id, t])), [txs])
+
+  // Passing-through dates: a line appears only when one is due within 7 days (or overdue).
+  const [passing, setPassing] = useState([])
+  const [openRecord, setOpenRecord] = useState(null)
+  useEffect(() => {
+    let alive = true
+    fetchPassSummaries()
+      .then(next => { if (alive) setPassing(next) })
+      .catch(e => console.error('Could not load passing-through dates', e))
+    return () => { alive = false }
+  }, [txs, passRecords, passLegs, clock, openRecord])
+  const due = dueLines(dueSoon(passing, now))
   const notes = flagNotes(result)
 
   let sortTitle = 'Payments to sort'
@@ -150,6 +171,21 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions }) => {
 
           {payday ? <ListRow icon="calendar-outline" title={payday} /> : null}
 
+          {recurring ? (
+            <TouchableOpacity style={styles.prompt} onPress={() => navigation.navigate('Money')} accessibilityRole="button"
+              accessibilityLabel={`${recurring.title}. ${recurring.detail} Open Money.`}>
+              <Text style={styles.promptTitle}>{recurring.title}</Text>
+              <Text style={styles.promptText}>{recurring.detail}</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {due.map(d => (
+            <ListRow key={d.key} icon="repeat-outline" iconColor={d.overdue ? colors.alert : undefined} title={d.title} subtitle={d.text}
+              accessibilityLabel={`${d.title}. ${d.text}. Open record.`}
+              trailing={<Ionicons name="chevron-forward-outline" size={20} color={colors.mute} />}
+              onPress={() => setOpenRecord(d.recordId)} />
+          ))}
+
           <View>
             <View style={styles.sectionRow}>
               <Text style={styles.section} accessibilityRole="header">Today&apos;s spends</Text>
@@ -165,7 +201,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions }) => {
             ) : spends.map(({ t, amount }) => (
               <ListRow key={t.id} icon={categoryIcon(t.category)} title={t.merchant}
                 subtitle={[
-                  [clockTime(t.timestamp), t.category, t.my_share !== null && t.my_share !== undefined && 'your share'].filter(Boolean).join(', '),
+                  [clockTime(t.timestamp), t.category && categoryLabel(t.category), t.my_share !== null && t.my_share !== undefined && 'your share'].filter(Boolean).join(', '),
                   t.notes,
                 ].filter(Boolean).join('\n')}
                 trailing={`${amount < 0 ? '+' : ''}${formatMoney(amount, t.currency)}`}
@@ -194,6 +230,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions }) => {
       <TransactionForm visible={!!pendingSalary} title="Add your salary" initial={{ type: 'CREDIT', merchant: pendingSalary ? pendingSalary.merchant : '' }} cashChoices
         onClose={clearPendingSalary} onSave={async (v, meta) => { await saveNewEntry(v, { source: 'MANUAL', ...meta }); clearPendingSalary(); afterChange().catch(() => {}) }} />
       {selected ? <TransactionDetail transaction={selected} onClose={() => setSelected(null)} onDelete={requestDelete} /> : null}
+      {openRecord ? <RecordPage recordId={openRecord} onClose={() => setOpenRecord(null)} /> : null}
       {undoBar}
     </View>
   )
@@ -236,6 +273,8 @@ const enhance = withObservables([], () => ({
   budgets: observeBudgets(),
   goals: observeGoals(),
   subscriptions: observeSubscriptions(),
+  passRecords: observePassRecords(),
+  passLegs: observePassLegs(),
 }))
 
 export default enhance(Today)

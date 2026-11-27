@@ -12,6 +12,9 @@ import Account from './models/Account'
 import Budget from './models/Budget'
 import Goal from './models/Goal'
 import Split from './models/Split'
+import Category from './models/Category'
+import PassRecord from './models/PassRecord'
+import PassLeg from './models/PassLeg'
 
 const adapter = new SQLiteAdapter({
   schema,
@@ -35,6 +38,9 @@ export const database = new Database({
     Account,
     Budget,
     Goal,
-    Split
+    Split,
+    Category,
+    PassRecord,
+    PassLeg
   ],
 })

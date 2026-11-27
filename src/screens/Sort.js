@@ -1,17 +1,26 @@
-import React, { useMemo, useRef, useState } from 'react'
-import { View, Text, TouchableOpacity, ScrollView, KeyboardAvoidingView, Modal, Alert, Platform } from 'react-native'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import KindSheet, { KindRow, SuggestionCard } from '../components/KindSheet'
+import { quickCategories } from '../services/EntryInput'
+import { suggestionFor } from '../services/MerchantSuggest'
+import { effectiveKind, takesIncomeCategory, categoryAllowed } from '../services/MoneyKind'
+import askRegularSalary from '../components/askSalary'
+import { useApp } from '../AppContext'
+import { kindChoices, kindNow, changeText } from '../services/KindView'
+import { fetchRules } from '../data/rules'
+import { categoryLabel } from '../constants/categories'
+import { View, Text, TouchableOpacity, ScrollView, KeyboardAvoidingView, Modal, Alert } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { StatusBar } from 'expo-status-bar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { makeStyles, useTheme } from '../theme/ThemeContext'
 import { Button, Field } from '../components/ui'
-import CategoryPicker from '../components/CategoryPicker'
+import CategoryPicker, { FoodSubChips } from '../components/CategoryPicker'
 import SwipeCard from '../components/SwipeCard'
 import useReduceMotion from '../components/useReduceMotion'
-import { buildSortQueue, likelyCategories } from '../services/SortQueue'
+import { buildSortQueue } from '../services/SortQueue'
 import { clockTime } from '../services/TodayText'
 import { formatMoney } from '../services/Analytics'
-import { UNKNOWN_VENDOR } from '../services/RuleEngine'
+import { UNKNOWN_VENDOR, suggestPattern } from '../services/RuleEngine'
 import { afterChange } from '../services/PostChange'
 import { nameUnknownTransactionWithUndo, undoNaming } from '../data/naming'
 import { mergeDuplicateWithUndo, undoMerge, keepBothPayments, reopenDuplicate } from '../data/duplicates'
@@ -33,23 +42,47 @@ const describe = (tx) =>
   `${isIncoming(tx) ? 'Received' : 'Paid'}${tx.payment_mode ? ` by ${tx.payment_mode}` : ''}, ${whenText(tx.timestamp)}`
 
 /** A payment waiting for a name. */
-function NameCard({ tx, history, draft, reduceMotion, onName, onSkip, onDismiss }) {
+function NameCard({ tx, history, rules, draft,reduceMotion, onName, onSkip, onDismiss }) {
   const styles = useStyles()
   const [name, setName] = useState(() => (draft ? draft.name : tx.merchant === UNKNOWN_VENDOR ? '' : tx.merchant))
   const [category, setCategory] = useState(draft ? draft.category : null)
+  const [sub, setSub] = useState(draft ? draft.sub : null)
+  const [kind, setKindDraft] = useState(draft ? draft.kind : null)
+  const [rememberKind, setRememberKind] = useState(draft ? !!draft.rememberKind : false)
+  const [choosingKind, setChoosingKind] = useState(false)
   const [picking, setPicking] = useState(false)
   const [hint, setHint] = useState('')
-  const [likely] = useState(() => likelyCategories(toPlain(tx), history.map(toPlain)))
+  const from = isIncoming(tx)
+  const plain = toPlain(tx)
+  // What it will count as decides which side's categories are offered (N15).
+  const forIncome = takesIncomeCategory({ ...plain, kind: kind || plain.kind })
+  const [openedAt] = useState(() => Date.now())
+  // Ranked once per side, so the choices do not move under the finger.
+  const likely = useMemo(
+    () => quickCategories({ ...toPlain(tx), kind: forIncome ? 'INCOME' : kind || tx.kind }, history.map(toPlain), openedAt),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [forIncome]
+  )
   // A category picked from "More" takes the last quick button.
   const quick = !category || likely.includes(category) ? likely : [...likely.slice(0, -1), category]
-  const from = isIncoming(tx)
+  const suggestion = rules ? suggestionFor(plain, { rules }) : null
+  // The guess only fills in the card; nothing is saved before "Name it and remember".
+  const newKind = suggestion && suggestion.proposed.kind !== suggestion.current.kind ? suggestion.proposed.kind : null
+  const newCategory = suggestion && (suggestion.proposed.category !== suggestion.current.category || suggestion.proposed.sub !== suggestion.current.sub)
+  const used = !!suggestion && (!newKind || kind === newKind) &&
+    (!newCategory || (category === suggestion.proposed.category && (sub || null) === suggestion.proposed.sub))
+  const accept = () => {
+    if (newKind) setKindDraft(newKind)
+    if (newCategory) { setCategory(suggestion.proposed.category); setSub(suggestion.proposed.sub) }
+  }
+  const pick = (value, nextSub = null) => { setCategory(value); setSub(nextSub) }
 
   const submit = () => {
     if (!name.trim()) {
       setHint(`Type who this was ${from ? 'from' : 'to'}, then save.`)
       return false
     }
-    return onName(tx, { name: name.trim(), category })
+    return onName(tx, { name: name.trim(), category, sub, kind, rememberKind })
   }
 
   return (
@@ -65,17 +98,22 @@ function NameCard({ tx, history, draft, reduceMotion, onName, onSkip, onDismiss 
         onChangeText={(v) => { setName(v); setHint('') }} onSubmitEditing={submit} returnKeyType="done" />
       {hint ? <Text style={styles.hint} accessibilityLiveRegion="polite">{hint}</Text> : null}
 
+      {suggestion ? <SuggestionCard text={changeText(suggestion)} used={used} onAccept={accept} /> : null}
+
       <View style={styles.categories}>
         {quick.map(c => (
-          <TouchableOpacity key={c} style={[styles.category, category === c && styles.categorySelected]} onPress={() => setCategory(category === c ? null : c)}
+          <TouchableOpacity key={c} style={[styles.category, category === c && styles.categorySelected]} onPress={() => pick(category === c ? null : c)}
             accessibilityRole="button" accessibilityState={{ selected: category === c }}>
-            <Text style={[styles.categoryText, category === c && styles.categoryTextSelected]}>{c}</Text>
+            <Text style={[styles.categoryText, category === c && styles.categoryTextSelected]}>{categoryLabel(c)}</Text>
           </TouchableOpacity>
         ))}
         <TouchableOpacity style={styles.category} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="More categories">
           <Text style={styles.categoryText}>More</Text>
         </TouchableOpacity>
       </View>
+      <FoodSubChips category={category} sub={sub} onChange={setSub} />
+      <KindRow value={kind ? kindChoices(plain).find(c => c.kind === kind)?.label || kindNow(plain) : kindNow(plain)}
+        onPress={() => setChoosingKind(true)} />
 
       <View style={styles.actions}>
         <TouchableOpacity style={styles.skip} onPress={onSkip} accessibilityRole="button" accessibilityHint="Keeps it for later">
@@ -87,7 +125,19 @@ function NameCard({ tx, history, draft, reduceMotion, onName, onSkip, onDismiss 
       <Text style={styles.footnote}>Or swipe the card right to name, left to skip</Text>
 
       <CategoryPicker visible={picking} onClose={() => setPicking(false)} offerApplyAll={false}
-        current={category} onSelect={(c) => { setCategory(c); setPicking(false) }} />
+        current={category} currentSub={sub} income={forIncome} onSelect={(c, _all, s) => { pick(c, s); setPicking(false) }} />
+      {choosingKind ? (
+        <KindSheet choices={kindChoices(plain)} current={kind || effectiveKind(plain)} initialRemember={rememberKind}
+          payee={suggestPattern(tx) ? name.trim() || 'this payee' : null} canReset={!!kind} onClose={() => setChoosingKind(false)}
+          onSave={(next, { remember }) => {
+            // The answer it already has needs no saving, unless it is to be remembered.
+            const chosen = next && (remember || next !== effectiveKind(plain)) ? next : null
+            setKindDraft(chosen)
+            if (category && !categoryAllowed({ ...plain, kind: chosen || plain.kind }, category)) pick(null)
+            setRememberKind(remember)
+            setChoosingKind(false)
+          }} />
+      ) : null}
     </View>
   )
 }
@@ -128,6 +178,7 @@ function SortDeck({ txs, onClose, reduceMotion }) {
   const styles = useStyles()
   const { colors, isDark } = useTheme()
   const insets = useSafeAreaInsets()
+  const { bumpPrefs } = useApp()
   const [skipped, setSkipped] = useState(() => new Set())
   const [history, setHistory] = useState([]) // [{ key, draft, revert }]
   const [front, setFront] = useState(null) // the card brought back by Undo
@@ -135,6 +186,12 @@ function SortDeck({ txs, onClose, reduceMotion }) {
   const [drafts, setDrafts] = useState({})
   const [notice, setNotice] = useState('')
   const busy = useRef(false)
+  const [rules, setRules] = useState(null) // for list suggestions; a saved or undone rule changes them
+  useEffect(() => {
+    let alive = true
+    fetchRules().then(found => { if (alive) setRules(found) }).catch(e => console.error('Could not load rules', e))
+    return () => { alive = false }
+  }, [history.length])
 
   const queue = useMemo(() => buildSortQueue(txs.map(toPlain)), [txs])
   const byId = useMemo(() => new Map(txs.map(t => [t.id, t])), [txs])
@@ -174,11 +231,13 @@ function SortDeck({ txs, onClose, reduceMotion }) {
 
   const name = (tx, draft) => run(async () => {
     const key = card.key
-    const { updated, undo } = await nameUnknownTransactionWithUndo(tx, draft.name, draft.category)
+    const { updated, undo } = await nameUnknownTransactionWithUndo(tx, draft.name, draft.category,
+      { sub: draft.sub, kind: draft.kind, rememberKind: draft.rememberKind })
     if (!updated) return false
     record({ key, draft, revert: async () => { await undoNaming(undo); changed() } },
       updated > 1 ? `Rule saved. ${updated} matching payments updated.` : '')
     changed()
+    if (draft.category) askRegularSalary(tx, draft.category, bumpPrefs)
     return true
   })
 
@@ -205,6 +264,9 @@ function SortDeck({ txs, onClose, reduceMotion }) {
       if (!result.ok) {
         if (result.reason === 'has_splits') {
           Alert.alert('This payment is split', 'The second payment is split with others. Remove the split in its details first, or keep both.')
+        }
+        if (result.reason === 'passing') {
+          Alert.alert('This payment is passing through', 'It is linked to a passing-through record, so it cannot be merged into a cash withdrawal. Keep both.')
         }
         return false
       }
@@ -242,7 +304,7 @@ function SortDeck({ txs, onClose, reduceMotion }) {
   let body
   if (card && card.kind === 'name' && tx) {
     body = (
-      <NameCard key={`${card.key}:${round}`} tx={tx} history={txs} draft={drafts[card.key]} reduceMotion={reduceMotion}
+      <NameCard key={`${card.key}:${round}`} tx={tx} history={txs} rules={rules} draft={drafts[card.key]} reduceMotion={reduceMotion}
         onName={name} onSkip={skip} onDismiss={dismiss} />
     )
   } else if (tx && original) {
@@ -265,7 +327,7 @@ function SortDeck({ txs, onClose, reduceMotion }) {
   }
 
   return (
-    <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top + 12 }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top + 12 }]} behavior="padding">
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={styles.top}>
         <TouchableOpacity style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">

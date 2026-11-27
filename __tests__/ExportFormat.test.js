@@ -13,7 +13,7 @@ describe('csv', () => {
   test('full export keeps commas in merchant names', () => {
     const csv = toCsv([tx({ merchant: 'Ravi, Sons & Co', notes: 'split "dinner"' })])
     const lines = csv.trim().split('\r\n')
-    expect(lines[0]).toBe('Date,Merchant,Amount,Currency,Type,Category,Source,Account,Notes,Has receipt,Your share,Tags,Transfer')
+    expect(lines[0]).toBe('Date,Merchant,Amount,Currency,Type,Category,Source,Account,Notes,Has receipt,Your share,Tags,Transfer,Kind,Passing through,Profit part')
     expect(lines[1]).toContain('"Ravi, Sons & Co"')
     expect(lines[1]).toContain('"split ""dinner"""')
   })
@@ -73,7 +73,7 @@ describe('computeAccess', () => {
 describe('csv extras and report', () => {
   test('share, tags and transfer columns', () => {
     const csv = toCsv([tx({ my_share: 250, tags: 'goa,trip', transfer: 'AUTO' })])
-    expect(csv.trim().split('\r\n')[1]).toMatch(/,No,250,"?goa,trip"?,Yes$/)
+    expect(csv.trim().split('\r\n')[1]).toMatch(/,No,250,"?goa,trip"?,Yes,TRANSFER,,$/)
     const json = JSON.parse(toJson([tx({ my_share: 250, tags: 'goa,trip', transfer: 'USER' })]))
     expect(json.transactions[0]).toMatchObject({ yourShare: 250, tags: ['goa', 'trip'], transfer: true })
   })

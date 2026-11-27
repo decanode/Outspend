@@ -38,3 +38,34 @@ Baseline on 2026-11-26, before changes: 13 suites / 337 tests pass; lint printed
 | 2026-11-26 | T10 | Done | 710 tests and lint pass. One earlier shell call was denied (it wrote and removed a temp file outside the project); not retried, lead said resume. Haptics, motion, TalkBack and reminder cancel not device-verified; no Gradle build |
 | 2026-11-26 | T10 | Done | 710 tests / 28 suites pass, lint clean (agent run). One agent command was denied and not retried; haptics, motion, reminder cancelling not device-verified |
 | 2026-11-26 | R1 | Release build started | |
+| 2026-11-26 | R1 | Done | Release APK built (29m 44s), signed CN=Outspend, installed with adb: versionName 1.0.0, code 1, not debuggable. Not launched or tested. Branch pushed earlier as 6e7b214 |
+| 2026-11-26 | T13, T14 | Started | Round 2 |
+| 2026-11-26 | T14 | Done | New files only; 115 own tests pass, lint clean. Full run: 6 failures in ActivityView, ExportFormat, migrations tests (T13's files, in progress). Not wired (T15); not tried on real bank messages or a device |
+- 2026-11-26, T13 done (money kinds and categories, logic and data only): 844/844 tests pass; not device-verified (including the v5 -> v6 upgrade in SQLite; tested with LokiJS). Screens are T16.
+| 2026-11-26 | T13, T14 | Done; lead reviewed MoneyKind, migration, totals diff | 844 tests pass, lint clean. Matcher code not line-reviewed. SQLite upgrade not device-verified |
+| 2026-11-26 | T15A, T15B | Started | |
+- T15A done (2026-11-26): merchant list in capture, suggestionFor, old-payment review with undo (no screens). Not device-verified. Full run 888/891; the 3 failures are schema-version tests in migrations (T15B's database work in progress).
+| 2026-11-26 | T15B | Done (logic and data) | 912 tests pass at finish; not device-verified (v7 upgrade, reminders) |
+| 2026-11-26 | T15A, T15B | Done; lead reviewed PassThrough.js and guards | 912 tests pass, lint clean. SQLite v6/v7 upgrade and reminders not device-verified |
+| 2026-11-26 | T16 | Started | |
+| 2026-11-26 | T16 | Done | I-L-3 fixed; kind, category, suggestion, Categories and Tidy old payments screens. Tests and lint pass. Screens not run on a phone (not device-verified) |
+| 2026-11-26 | T16 | Done; lead reran tests and lint, spot-checked guards | I-L-3 fixed. Screens not line-reviewed or device-verified |
+| 2026-11-26 | T17 | Started | |
+
+- 2026-11-26, T17: done. Passing-through screens, Today line and reminder permission. Tests and lint pass. Not device-verified.
+| 2026-11-26 | T17 | Done; lead reran tests (935 pass) and lint | Screens not line-reviewed or device-verified |
+| 2026-11-26 | R2 | Release build 1.1.0 (code 2) started | Will not install without the owner's go-ahead |
+| 2026-11-26 | R2 | Installed | 1.1.0 (code 2), same signing certificate. Fresh install: Outspend was no longer on the phone before it (not removed by the lead), so the in-place database upgrade did not run. Not launched or tested |
+| 2026-11-26 | T18 | Started | Round 3 |
+
+- T18 (income categories, 2026-11-26): done; tests and lint pass; not device-verified (including the v7 to v8 upgrade on the phone's SQLite). One open salary question for the lead.
+| 2026-11-26 | T18 | Done; lead checked migration and gain logic, reran tests and lint | Agent exceeded its tool-call target |
+| 2026-11-26 | T19 | Started | |
+- T19 (one payment screen, N14, 2026-11-26): done; 969 tests and lint pass; not device-verified (layout, both themes, large text, camera, TalkBack, nested sheets).
+| 2026-11-26 | T19 | Done; lead reran tests (969 pass) and lint | Screens not line-reviewed or device-verified |
+| 2026-11-26 | R3 | Release 1.2.0 (code 3) build and install started | Owner confirmed backup and asked to install |
+| 2026-11-26 | R3 | Installed | 1.2.0 (code 3) updated 1.1.0 in place (first install time unchanged), same certificate. Database v7 to v8 runs on first open. Not launched or tested |
+| 2026-11-27 | T20 | Started | Round 4 |
+- 2026-11-27 T20 (subscriptions and EMIs, N16): built, tests and lint pass; not device-verified.
+| 2026-11-27 | R4 | Release 1.3.0 (code 4) build and install started | Owner asked to install. Includes N16 and keyboard fixes; no database change |
+| 2026-11-27 | R4 | Installed | 1.3.0 (code 4) updated 1.2.0 in place, same certificate. Not launched or tested |

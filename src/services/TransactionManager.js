@@ -29,6 +29,9 @@ const lightweight = (m) => ({
   dup_of: m.dup_of,
   sms_sender: m.sms_sender,
   captured_via: m.captured_via,
+  kind: m.kind,
+  kind_source: m.kind_source,
+  category_sub: m.category_sub,
 })
 
 /**
@@ -54,7 +57,7 @@ export const ingestMessages = async (messages, { onProgress, via = null } = {}) 
   const modelById = new Map(existingModels.map(m => [m.id, m]))
 
   const plan = planIngest(via ? messages.map(m => ({ ...m, via })) : messages, {
-    rules: rules.map(r => ({ id: r.id, pattern: r.pattern, mapped_merchant: r.mapped_merchant, category: r.category })),
+    rules: rules.map(r => ({ id: r.id, pattern: r.pattern, mapped_merchant: r.mapped_merchant, category: r.category, category_sub: r.category_sub, kind: r.kind })),
     accounts: accounts.map(a => ({ id: a.id, last4: a.last4, type: a.type })),
     cards: cards.map(c => ({ id: c.id, last4: c.last4 })),
     existing: existingModels.map(lightweight),
@@ -108,6 +111,9 @@ export const ingestMessages = async (messages, { onProgress, via = null } = {}) 
       r.linked_transaction_id = idByTemp.get(d.linked_transaction_id) || d.linked_transaction_id
       r.transfer = d.transfer
       r.currency = d.currency
+      r.category_sub = d.category_sub
+      r.kind = d.kind
+      r.kind_source = d.kind_source
       r.created_at = now
       r.updated_at = now
     }))
@@ -139,7 +145,7 @@ export const ingestMessages = async (messages, { onProgress, via = null } = {}) 
   const counted = plan.creates.filter(d => !d.is_deleted)
   const createdTx = counted.map(d => ({
     id: idByTemp.get(d.tempId), amount: d.amount, type: d.type, merchant: d.merchant,
-    category: d.category, timestamp: d.timestamp, transfer: d.transfer,
+    category: d.category, timestamp: d.timestamp, transfer: d.transfer, kind: d.kind,
   }))
   const needsReview = counted
     .filter(d => d.needs_review)

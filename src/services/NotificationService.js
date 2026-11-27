@@ -11,6 +11,9 @@ import { salaryAnchors, salaryMissingThisMonth } from './PayCycle'
 import { cardSpend, cycleStart, utilisation, utilisationLevel, formatMoney, aggregateSpend } from './Analytics'
 import { getSettings, updateSettings } from './Settings'
 import { nameTransactionById } from '../data/naming'
+import { fetchPassSummaries } from '../data/pass'
+import { passReminders, REMINDER_PREFIX } from './PassThrough'
+import { categoryLabel } from '../constants/categories'
 
 const CHANNEL_ID = 'reminders'
 const REMINDER_LEAD_DAYS = 3
@@ -159,6 +162,27 @@ export const checkSalaryArrived = async () => {
 }
 
 /**
+ * Make the passing-through reminders match the records: one per unsettled side with a date ahead.
+ * Settled, deleted and changed ones are cancelled. Safe to call repeatedly.
+ */
+export const refreshPassReminders = async () => {
+  const wanted = passReminders(await fetchPassSummaries())
+  for (const old of await Notifications.getAllScheduledNotificationsAsync()) {
+    if (old.identifier.startsWith(REMINDER_PREFIX)) await cancelById(old.identifier)
+  }
+  if (!wanted.length || !(await Notifications.getPermissionsAsync()).granted) return 0
+  await ensureNotificationSetup()
+  for (const r of wanted) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: r.id,
+      content: { title: r.title, body: r.body },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(r.at), channelId: CHANNEL_ID },
+    })
+  }
+  return wanted.length
+}
+
+/**
  * Roll lapsed billing dates forward, reschedule every reminder and re-check card limits.
  * Called on app start, after sync, and whenever subscriptions change.
  */
@@ -173,6 +197,7 @@ export const refreshReminders = async () => {
   }
   if (perm.granted) await checkCardLimits()
   if (perm.granted) await checkSalaryArrived().catch(e => console.error('Salary check failed', e))
+  await refreshPassReminders().catch(e => console.error('Passing-through reminders failed', e))
 }
 
 /**
@@ -238,7 +263,7 @@ export const checkBudgets = async () => {
   for (const row of [status.overall, ...status.categories].filter(Boolean)) {
     const key = `${month.start}:${row.id}`
     if (LEVEL_RANK[row.level] <= LEVEL_RANK[alerts[key] || 'ok']) continue
-    const name = row.category === 'ALL' ? 'Overall budget' : `${row.category} budget`
+    const name = row.category === 'ALL' ? 'Overall budget' : `${categoryLabel(row.category)} budget`
     await notifyAlert(
       row.level === 'over' ? `${name} exceeded` : `${name} at ${Math.round(row.ratio * 100)}%`,
       `${formatMoney(row.spent)} spent of ${formatMoney(row.amount)}.`

@@ -3,6 +3,88 @@ import { schemaMigrations, addColumns, createTable } from '@nozbe/watermelondb/S
 export default schemaMigrations({
   migrations: [
     {
+      toVersion: 8,
+      steps: [
+        addColumns({
+          table: 'transactions',
+          columns: [{ name: 'gain_amount', type: 'number', isOptional: true }],
+        }),
+      ],
+    },
+    {
+      toVersion: 7,
+      steps: [
+        addColumns({
+          table: 'transactions',
+          columns: [{ name: 'pass_amount', type: 'number', isOptional: true }],
+        }),
+        createTable({
+          name: 'pass_records',
+          columns: [
+            { name: 'title', type: 'string' },
+            { name: 'person', type: 'string', isOptional: true },
+            { name: 'lender', type: 'string', isOptional: true },
+            { name: 'lender_card_id', type: 'string', isOptional: true },
+            { name: 'in_card_dues', type: 'boolean', isOptional: true },
+            { name: 'return_date', type: 'number', isOptional: true },
+            { name: 'repay_date', type: 'number', isOptional: true },
+            { name: 'reopened', type: 'boolean' },
+            { name: 'written_off', type: 'number', isOptional: true },
+            { name: 'written_off_at', type: 'number', isOptional: true },
+            { name: 'created_at', type: 'number' },
+            { name: 'updated_at', type: 'number' },
+          ],
+        }),
+        createTable({
+          name: 'pass_legs',
+          columns: [
+            { name: 'record_id', type: 'string', isIndexed: true },
+            { name: 'role', type: 'string' },
+            { name: 'principal', type: 'number' },
+            { name: 'extra', type: 'number' },
+            { name: 'transaction_id', type: 'string', isOptional: true },
+            { name: 'timestamp', type: 'number' },
+            { name: 'is_hand', type: 'boolean' },
+            { name: 'mirror_id', type: 'string', isOptional: true },
+            { name: 'not_same', type: 'string', isOptional: true },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
+    {
+      toVersion: 6,
+      steps: [
+        addColumns({
+          table: 'transactions',
+          columns: [
+            { name: 'kind', type: 'string', isOptional: true },
+            { name: 'kind_source', type: 'string', isOptional: true },
+            { name: 'category_sub', type: 'string', isOptional: true },
+          ],
+        }),
+        addColumns({
+          table: 'merchant_rules',
+          columns: [
+            { name: 'kind', type: 'string', isOptional: true },
+            { name: 'category_sub', type: 'string', isOptional: true },
+          ],
+        }),
+        createTable({
+          name: 'categories',
+          columns: [
+            { name: 'value', type: 'string' },
+            { name: 'name', type: 'string' },
+            { name: 'icon', type: 'string', isOptional: true },
+            { name: 'color_slot', type: 'number' },
+            { name: 'is_custom', type: 'boolean' },
+            { name: 'is_hidden', type: 'boolean' },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
+    {
       toVersion: 5,
       steps: [
         addColumns({

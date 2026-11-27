@@ -1,14 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { View, Text, TouchableOpacity, ScrollView, Modal, KeyboardAvoidingView, Alert, Platform } from 'react-native'
+import { View, Text, TouchableOpacity, ScrollView, Modal, KeyboardAvoidingView, Alert } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { StatusBar } from 'expo-status-bar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, Chip, Field, DateField } from './ui'
 import { SegmentedControl } from './kit'
-import CategoryPicker from './CategoryPicker'
+import CategoryPicker, { FoodSubChips } from './CategoryPicker'
 import useReduceMotion from './useReduceMotion'
+import Keypad from './Keypad'
 import { makeStyles, useTheme } from '../theme/ThemeContext'
-import { CATEGORIES, categoryColor } from '../constants/categories'
+import { categoryInfo, categoryLabel } from '../constants/categories'
+import { categoryChartColor } from '../services/ActivityView'
+import KindSheet, { KindRow } from './KindSheet'
+import { KIND, effectiveKind, takesIncomeCategory, categoryAllowed } from '../services/MoneyKind'
+import askRegularSalary from './askSalary'
+import { useApp } from '../AppContext'
+import { kindChoices, kindNow } from '../services/KindView'
 import { currencyInfo, getRegion, homeCurrency } from '../regions'
 import { col, toPlain } from '../data/util'
 import { getCashPocket } from '../data/cash'
@@ -25,13 +32,11 @@ import {
 import { toDateInput } from '../utils/format'
 
 const DIRECTIONS = [{ value: 'DEBIT', label: 'Spent' }, { value: 'CREDIT', label: 'Received' }]
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'decimal', '0', 'back']
 
-const categoryIcon = (name) => `${(CATEGORIES.find(c => c.name === name) || CATEGORIES[CATEGORIES.length - 1]).icon}-outline`
-const keyLabel = (key) => (key === 'back' ? 'Delete last digit' : key === 'decimal' ? 'Decimal point' : key)
+const categoryIcon = (name) => `${categoryInfo(name).icon}-outline`
 
 /**
- * Quick add, also used to edit or confirm a transaction. `initial` can pre-fill it.
+ * Quick add for new entries (stored payments are edited on TransactionDetail). `initial` can pre-fill it.
  * onSave(values, meta) receives validated values; meta is { source: 'VOICE', raw_text } after voice entry.
  * cashChoices offers "cash" and "cash withdrawal": only for callers that save with data/entries.saveNewEntry.
  * voice shows the microphone. A voice result only fills the form; the user still has to save.
@@ -45,6 +50,7 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
   const styles = useStyles()
   const { colors, isDark } = useTheme()
   const insets = useSafeAreaInsets()
+  const { bumpPrefs } = useApp()
   const reduceMotion = useReduceMotion()
   const code = initial.currency || homeCurrency()
   const format = { decimal: getRegion().decimal, decimals: currencyInfo(code).decimals }
@@ -58,6 +64,10 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
   const [merchant, setMerchant] = useState(initial.merchant && initial.merchant !== UNKNOWN_VENDOR ? initial.merchant : '')
   const [direction, setDirection] = useState(initial.type === 'CREDIT' || initial.type === 'REFUND' ? 'CREDIT' : 'DEBIT')
   const [category, setCategory] = useState(initial.category || null)
+  const [sub, setSub] = useState(initial.category_sub || null)
+  const [kind, setKind] = useState(null)
+  const [rememberKind, setRememberKind] = useState(false)
+  const [choosingKind, setChoosingKind] = useState(false)
   const [date, setDate] = useState(() => toDateInput(initial.timestamp || Date.now()))
   const [notes, setNotes] = useState(initial.notes || '')
   const [tags, setTags] = useState(initial.tags || '')
@@ -141,20 +151,36 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
     ? previewLine(data.safe, previewSpend(data.safe, typed), typed)
     : null
 
+  // What the entry will count as decides which side's categories are offered (N15).
+  const rowFor = (nextDirection, nextKind) => ({
+    type: nextDirection === 'CREDIT' && initial.type === 'REFUND' ? 'REFUND' : nextDirection,
+    raw_text: initial.raw_text, transfer: initial.transfer, kind: nextKind || (initial.id ? initial.kind : null),
+  })
+  const forIncome = takesIncomeCategory(rowFor(direction, kind))
+  const keepFitting = (row) => { if (category && !categoryAllowed(row, category)) { setCategory(null); setSub(null) } }
+
   // The typed amount is left out on purpose, so the choices do not jump while typing it.
   const picks = useMemo(
     () => quickCategories(
-      { id: initial.id, type: direction, merchant, raw_text: heard || initial.raw_text, payment_mode: cash ? 'CASH' : initial.payment_mode },
+      { id: initial.id, type: forIncome ? 'CREDIT' : 'DEBIT', merchant, raw_text: heard || initial.raw_text, payment_mode: cash ? 'CASH' : initial.payment_mode },
       data.history, openedAt, category),
-    [initial.id, initial.raw_text, initial.payment_mode, direction, merchant, heard, cash, data.history, openedAt, category]
+    [initial.id, initial.raw_text, initial.payment_mode, forIncome, merchant, heard, cash, data.history, openedAt, category]
   )
 
   // With cash choices, the pocket is offered as "cash" so it is recorded as a cash payment.
   const accounts = data.accounts.filter(a => (withdrawal ? a.type !== 'CASH' : !(cashChoices && a.id === data.pocketId)))
   const cards = data.cards.filter(c => withdrawal || spent || c.id === cardId)
 
+  // Cash taken out has its own mode here ("Cash withdrawal"), so it is not offered twice.
+  const draftRow = { type: direction, raw_text: initial.raw_text }
+  const choices = kindChoices(draftRow).filter(c => c.kind !== KIND.CASH)
+  const chosenKind = choices.find(c => c.kind === kind) || null
+
   const chooseDirection = (next) => {
     setDirection(next)
+    setKind(null)
+    setRememberKind(false)
+    keepFitting(rowFor(next, null))
     if (next === 'CREDIT') setCardId(null)
   }
   const chooseCash = () => { setCash(!cash); setAccountId(null); setCardId(null) }
@@ -189,7 +215,7 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
   const submit = async () => {
     if (saving) return
     const { values, error: problem } = buildEntry(
-      { mode, direction, amount, merchant, category, date, notes, tags, accountId, cardId, cash },
+      { mode, direction, amount, merchant, category, sub, kind, rememberKind, date, notes, tags, accountId, cardId, cash },
       initial, { now: Date.now(), ...format })
     if (problem) return setError(problem)
     if (listening) speech.current.stop()
@@ -198,6 +224,9 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
     try {
       await onSave(values, heard && !withdrawal ? { source: 'VOICE', raw_text: heard } : {})
       buzz()
+      if (values.category && values.category !== initial.category) {
+        askRegularSalary({ ...values, currency: initial.currency }, values.category, bumpPrefs)
+      }
     } catch (e) {
       console.error('Saving the entry failed', e)
       setError('Could not save. Please try again.')
@@ -233,7 +262,7 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
 
   return (
     <Modal visible onRequestClose={onClose} animationType={reduceMotion ? 'none' : 'slide'} statusBarTranslucent navigationBarTranslucent>
-      <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top + 8 }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top + 8 }]} behavior="padding">
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <View style={styles.header}>
           <TouchableOpacity style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
@@ -269,10 +298,10 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
                 {picks.map(name => {
                   const selected = category === name
                   return (
-                    <TouchableOpacity key={name} style={[styles.pick, selected && styles.pickSelected]} onPress={() => setCategory(selected ? null : name)}
-                      accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Category ${name}`}>
-                      <Ionicons name={categoryIcon(name)} size={20} color={selected ? colors.onPrimary : categoryColor(name)} />
-                      <Text style={[styles.pickText, selected && styles.pickTextSelected]}>{name}</Text>
+                    <TouchableOpacity key={name} style={[styles.pick, selected && styles.pickSelected]} onPress={() => { setCategory(selected ? null : name); setSub(null) }}
+                      accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Category ${categoryLabel(name)}`}>
+                      <Ionicons name={categoryIcon(name)} size={20} color={selected ? colors.onPrimary : categoryChartColor(name, colors.chart)} />
+                      <Text style={[styles.pickText, selected && styles.pickTextSelected]}>{categoryLabel(name)}</Text>
                     </TouchableOpacity>
                   )
                 })}
@@ -281,6 +310,9 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
                   <Text style={styles.pickText}>More</Text>
                 </TouchableOpacity>
               </View>
+
+              <FoodSubChips category={category} sub={sub} onChange={setSub} />
+              {isNew ? <KindRow value={chosenKind ? chosenKind.label : kindNow(draftRow)} onPress={() => setChoosingKind(true)} /> : null}
 
               {cashChoices ? (
                 <View style={styles.wrap}>
@@ -306,22 +338,7 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
             </>
           )}
 
-          {pad ? (
-            <View style={styles.keypad}>
-              {KEYS.map(key => {
-                if (key === 'decimal' && format.decimals === 0) return <View key={key} style={styles.key} />
-                const back = key === 'back'
-                return (
-                  <TouchableOpacity key={key} style={styles.key} onPress={() => press(key)} onLongPress={back ? () => press('clear') : undefined}
-                    accessibilityRole="button" accessibilityLabel={keyLabel(key)} accessibilityHint={back ? 'Hold to clear the amount' : undefined}>
-                    {back
-                      ? <Ionicons name="backspace-outline" size={28} color={colors.ink} />
-                      : <Text style={styles.keyText}>{key === 'decimal' ? format.decimal : key}</Text>}
-                  </TouchableOpacity>
-                )
-              })}
-            </View>
-          ) : null}
+          {pad ? <Keypad format={format} onPress={press} style={styles.keypad} /> : null}
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
@@ -337,8 +354,20 @@ function TransactionFormBody({ onClose, onSave, initial = {}, title, cashChoices
           </View>
         </View>
 
-        <CategoryPicker visible={picking} onClose={() => setPicking(false)} offerApplyAll={false} current={category}
-          onSelect={(name) => { setCategory(name); setPicking(false) }} />
+        <CategoryPicker visible={picking} onClose={() => setPicking(false)} offerApplyAll={false} current={category} currentSub={sub} income={forIncome}
+          onSelect={(name, _all, nextSub) => { setCategory(name); setSub(nextSub); setPicking(false) }} />
+        {choosingKind ? (
+          <KindSheet choices={choices} current={kind || effectiveKind(draftRow)} initialRemember={rememberKind}
+            // Only callers that save with data/entries.saveNewEntry can remember a payee.
+            payee={cashChoices && merchant.trim() ? merchant.trim() : null} canReset={!!kind} onClose={() => setChoosingKind(false)}
+            onSave={(next, { remember }) => {
+              const chosen = next && (remember || next !== effectiveKind(draftRow)) ? next : null
+              setKind(chosen)
+              keepFitting(rowFor(direction, chosen))
+              setRememberKind(remember)
+              setChoosingKind(false)
+            }} />
+        ) : null}
       </KeyboardAvoidingView>
     </Modal>
   )
@@ -367,9 +396,7 @@ const useStyles = makeStyles(({ colors, spacing, radius, type }) => ({
   group: { gap: spacing.md },
   dateField: { marginBottom: spacing.xs },
   label: { ...type.caption, color: colors.mute },
-  keypad: { flexGrow: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-end' },
-  key: { width: '33.33%', minHeight: 56, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
-  keyText: { ...type.heading, color: colors.ink },
+  keypad: { flexGrow: 1, alignContent: 'flex-end' },
   footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, gap: spacing.sm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   mic: { width: 60, height: 60, borderRadius: radius.xl, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },

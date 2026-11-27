@@ -29,7 +29,7 @@ export default function FilterSheet({
     <Sheet visible={visible} onClose={onClose} title="Filter payments">
       <Group title="Type" options={TYPE_OPTIONS} value={filters.type} onChange={onType} />
       <Group title="Period" options={PERIOD_OPTIONS} value={periodKey} onChange={onPeriod} />
-      <Group title="Category" options={categoryOptions()} value={filters.category} onChange={onCategory} />
+      <Group title="Category" options={categoryOptions(filters.type)} value={filters.category} onChange={onCategory} />
       <Group title="Account" options={accounts} value={filters.account || null} onChange={onAccount} />
       {tags.length > 0 ? <Group title="Tag" options={tagOptions(tags)} value={filters.tag} onChange={onTag} /> : null}
       <Group title="Show" options={SHOW_OPTIONS} value={filters.show} onChange={onShow} />

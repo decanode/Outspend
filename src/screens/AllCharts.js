@@ -9,6 +9,8 @@ import { makePeriod, periodLabel, runRate, trendFor, categoryTrendFor, analyzePe
 import { OVERALL } from '../services/Budgets'
 import { exportPeriodReport } from '../services/ExportService'
 import { categoryChartColor } from '../services/ActivityView'
+import { periodKindNotes } from '../services/KindView'
+import { categoryLabel } from '../constants/categories'
 import { col } from '../data/util'
 import { Button, Chip, EmptyState } from '../components/ui'
 import { HBar, MiniBars, Pill } from '../components/charts'
@@ -62,7 +64,8 @@ const Charts = ({ txs, budgets, period, mode, basePeriod, now, onOpen }) => {
     try { await exportPeriodReport(period) } catch { Alert.alert('Could not create the report', 'Please try again.') }
   }
 
-  if (a.total === 0 && a.income === 0) {
+  const kindNotes = periodKindNotes(txs, period)
+  if (a.total === 0 && a.income === 0 && kindNotes.length === 0) {
     return <EmptyState title={`Nothing recorded for ${periodLabel(period)}`} hint="Expenses captured from SMS or added by hand will show up here." />
   }
 
@@ -92,6 +95,7 @@ const Charts = ({ txs, budgets, period, mode, basePeriod, now, onOpen }) => {
           </Text>
         ) : null}
         {a.busiest ? <Text style={styles.sub}>Busiest day: {formatDate(a.busiest.start)} ({formatMoney(a.busiest.amount)})</Text> : null}
+        {kindNotes.map(n => <Text key={n.key} style={styles.sub}>{n.text}</Text>)}
       </Card>
 
       {a.foreign > 0 ? (
@@ -122,7 +126,7 @@ const Charts = ({ txs, budgets, period, mode, basePeriod, now, onOpen }) => {
             {a.categories.map(c => (
               <HBar
                 key={c.name}
-                label={`${c.name}, ${Math.round((c.amount / a.total) * 100)}%`}
+                label={`${categoryLabel(c.name)}, ${Math.round((c.amount / a.total) * 100)}%`}
                 value={formatMoney(c.amount)}
                 ratio={c.amount / a.categories[0].amount}
                 color={color(c.name)}
@@ -137,13 +141,13 @@ const Charts = ({ txs, budgets, period, mode, basePeriod, now, onOpen }) => {
         <Card title="Biggest movers">
           {a.movers.up.map(m => (
             <View key={`u${m.name}`} style={styles.moverRow}>
-              <Text style={styles.moverName}>{m.name}</Text>
+              <Text style={styles.moverName}>{categoryLabel(m.name)}</Text>
               <Text style={[styles.moverValue, { color: colors.alert }]}>{formatMoney(m.delta)} more</Text>
             </View>
           ))}
           {a.movers.down.map(m => (
             <View key={`d${m.name}`} style={styles.moverRow}>
-              <Text style={styles.moverName}>{m.name}</Text>
+              <Text style={styles.moverName}>{categoryLabel(m.name)}</Text>
               <Text style={[styles.moverValue, { color: colors.good }]}>{formatMoney(-m.delta)} less</Text>
             </View>
           ))}
@@ -185,7 +189,7 @@ const Charts = ({ txs, budgets, period, mode, basePeriod, now, onOpen }) => {
       {a.top.length > 0 && (
         <Card title="Top expenses">
           {a.top.map(t => (
-            <ListRow key={t.id} title={t.merchant} subtitle={`${formatDate(t.timestamp)}, ${t.category}`} trailing={formatMoney(t.amount)} onPress={() => onOpen(t.id)} />
+            <ListRow key={t.id} title={t.merchant} subtitle={`${formatDate(t.timestamp)}, ${categoryLabel(t.category)}`} trailing={formatMoney(t.amount)} onPress={() => onOpen(t.id)} />
           ))}
         </Card>
       )}
@@ -203,7 +207,7 @@ const Charts = ({ txs, budgets, period, mode, basePeriod, now, onOpen }) => {
         />
         {catTrend.map(c => (
           <View key={c.name} style={styles.sparkRow}>
-            <Text style={styles.sparkName} numberOfLines={1}>{c.name}</Text>
+            <Text style={styles.sparkName} numberOfLines={1}>{categoryLabel(c.name)}</Text>
             <MiniBars values={c.values} color={color(c.name)} />
           </View>
         ))}

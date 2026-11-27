@@ -54,3 +54,13 @@ I-L-1 and I-L-2 (also I-T2-4) fixed by T9 (not device-verified); the Sheet half 
 I-8 fixed by R1 setup (release key outside the project; signature to be verified on the built APK)
 I-T12-1 fixed by T10 (cancelAllReminders after the wipe; not device-verified)
 I-9 resolved: T10 static scan of Pressable/Touchable/Switch/TextInput found only Story.js's card, deliberately accessible={false} beside a Next button. TalkBack not tested.
+| I-O-1 | Major | Pass-through money (borrow from lender, give to a person, get it back, repay lender) can show as spending and income. No way to group and track it until closed | Owner testing | Under discussion; no code change yet |
+| I-L-3 | Major | data/review.js, payee-rule apply/preview and kind or rename helpers have no isPassRow guard for app-made N10 rows | Lead review of T15 | T16, first item |
+| I-L-3 resolved (T16) | Major | Guards added with tests (LOGIC.md "T16") | T16 | Fixed |
+| I-O-2 | Major | Payment detail is confusing: three views (overview with Edit/Category, More with transfer and Not my money, Edit with only some fields) | Owner testing | One-screen redesign proposed; mockup first |
+
+- (T18, open, lead/owner) An uncategorised bonus from the salary sender, 15+ days after salary, still starts a new pay cycle until the user gives it another income category.
+
+T19 (2026-11-26): I-T8-3 fixed for amount edits on the payment screen. I-O-2 addressed by the one payment screen. Neither is device-verified.
+| I-O-3 | Major | Subscription detection is buried at the bottom of Money (Coming up) and hidden when empty; EMIs have no separate detection | Owner testing | T20 (N16) |
+| I-O-4 | Major | On Android the keyboard covers bottom panels with text fields (for example Name on the payment screen) | Owner testing | Fixed in the shared Sheet (ui.js): keyboard avoidance now also on Android. Not device-verified; ships in 1.3.0 |

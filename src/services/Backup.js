@@ -1,9 +1,10 @@
 import { database } from '../db'
 import { getSettings } from './Settings'
+import { loadCategories } from '../data/categories'
 
 // Tables in restore order. Rows keep their ids so links (refunds, splits, accounts) survive.
-const TABLES = ['transactions', 'merchant_rules', 'credit_cards', 'subscriptions', 'accounts', 'budgets', 'goals', 'splits']
-const SETTINGS_KEYS = ['onboardingStartDate', 'lastImportedTimestamp', 'dismissedSubscriptions', 'region', 'currency', 'numberStyle', 'salarySource', 'salaryDismissed', 'alertsAnomaly', 'alertsBudget', 'cashPocketId']
+const TABLES = ['transactions', 'merchant_rules', 'credit_cards', 'subscriptions', 'accounts', 'budgets', 'goals', 'splits', 'categories', 'pass_records', 'pass_legs']
+const SETTINGS_KEYS = ['onboardingStartDate', 'lastImportedTimestamp', 'dismissedSubscriptions', 'planGroups','region', 'currency', 'numberStyle', 'salarySource', 'salaryDismissed', 'alertsAnomaly', 'alertsBudget', 'cashPocketId']
 
 const rowOf = (model) => {
   const row = { id: model.id }
@@ -92,5 +93,6 @@ export const restoreBackupObject = async (obj) => {
       throw e
     }
   })
+  await loadCategories() // an older backup has no categories: the list is then empty
   return backupCounts(obj)
 }

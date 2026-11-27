@@ -103,3 +103,43 @@ Migrating a screen to the theme (T1 recipe):
 - I-T9-1: after settings reset, Delete all data clears the skipped log and sets the widget back to "Open Outspend" with an empty second line.
 | D-L-4 | 2026-11-26 | Lead | New release key in the owner's home folder under keys/outspend/ (RSA 4096) with signing.properties beside it; build.gradle reads them and falls back to the debug key only if they are absent | D7; keys must not be in the repo or OneDrive |
 - T10: added expo-haptics ~57.0.3 (needed for haptics). Autolinks; VIBRATE was already in the app manifest, so no native edit. One light impact for every event, including goal reached (it is always an "add money" or goal save, so it gets one tap, not two). Setting `haptics`, default on. Motion uses React Native Animated only: pot fill and goal ring ease in; the Snackbar fades and rises; all off with reduce motion.
+| D9 | 2026-11-26 | Owner | "Go ahead" on: money kinds, new categories, India merchant list, money passing through (netted interest, hand-entered returns), EMIs count as spending shown separately, Food with sub-types, investments as money put in only, per-payee usual purpose, custom categories. No OTP payee suggestions | Owner testing and requests |
+- T14: no UPI ids are bundled (none could be confirmed); a UPI id is read by brand name only (whole name, or first part plus business words), never on Google Pay "ok..." handles. Amazon, Flipkart and lenders are 'suggest' (a lender with EMI wording is 'sure'); Paytm, PhonePe, other gateways and Amazon Pay give null. Only debits are classified. A person is not detected as such: any unrecognised payee blocks reading the message body. Names that use only an `exact` brand plus filler (a person known just as "Ola" or "Jio") would still match.
+
+- D-T13-1 (2026-11-26): built-in categories store their name, old eight unchanged, new six: Travel, Family & Education, Fees & Taxes, Personal Care, Gifts & Donations, Pets. Food sub-type in its own column. Why: exact matching keeps working with no rewrite and old screens show readable text.
+- D-T13-2: on the salary basis, invested money is taken off safe to spend (as before it was marked); on a budget basis it is not. Why: never offer money that has left. LEAD: please confirm.
+- D-T13-3: money back from an investment lowers "invested" only when it is a refund linked to that payment.
+- D-T13-4: a payee's usual kind applies to new payments; earlier ones only on request. CASH cannot be a payee's usual kind. A bill payment text can never be LOAN, even by user choice.
+- D-T13-5: deleting a custom category removes its budget instead of moving the limit. A bank message merged into a hand entry no longer replaces its category.
+| D-L-5 | 2026-11-26 | Lead | Confirm D-T13-2: on a salary basis invested money reduces safe to spend; on a budget basis it does not, except a payment matched to a bill | Salary basis is cash available; a budget is about spending |
+
+## T15A (2026-11-26)
+- Bare "jio", "oyo", "gaana" are only suggestions. "Uber" alone stays sure (in India it is almost always the company); KFC too. Easy to add to AMBIGUOUS_ALONE.
+- Who chose a stored category is not recorded, so only empty ones, or those on never-edited captured rows, can be proposed or replaced.
+- List-applied kinds use kind_source 'LIST'; kinds accepted in the review use 'USER'.
+- Review undo journal lives in WatermelonDB localStorage, not AsyncStorage: no schema change, and Delete all data erases it without touching DataWipe.
+- 2026-11-26 D-T15B-1: held amounts are stored on the payment (transactions.pass_amount) and netted interest / write-off are app-made rows, so every existing total honours N10 without screens passing records in.
+- 2026-11-26 D-T15B-2: foreign-currency payments and cash withdrawal rows cannot be linked. A leg that no longer fits its payment is released whole, not shrunk.
+- 2026-11-26 D-T15B-3: a card lender's dues are assumed to hold the debt (in_card_dues null) up to the card's outstanding; the user can say no. Held money is taken off even for a hand-entered borrow with no account (may understate, never overstate).
+- 2026-11-26 D-T15B-4: partly held payments are left out of recurring and unusual-spend patterns altogether; their rest still counts in all totals.
+- 2026-11-26 D-T15B-5: write-off is dated when the user does it; one at a time per record.
+- 2026-11-26 D-T16-1: the usual-payee switch in "What was this?" also saves the payment's category on the rule. Earlier payments change only with a second switch, off by default.
+- 2026-11-26 D-T16-2: "Tidy old payments" and "Categories" are rows on the main Settings list. Review groups are by payee and proposed change; nothing is preselected.
+- 2026-11-26 D-T16-3: a renamed category shows its new name on other tabs when they next redraw; the app tree is not remounted.
+
+- 2026-11-26, T17: a return or repayment with nothing outstanding is prefilled as main amount, not interest, so a new record cannot close by itself with the whole payment counted as income. A card lender needs a yes/no answer on "already in card dues" (no default). DateField gained an optional placeholder (Android) so an unset date does not look like today.
+| D10 | 2026-11-26 | Owner | "Build it in the best possible way": one payment screen and income categories | Owner testing |
+| D-L-6 | 2026-11-26 | Lead | No separate business view this round (owner did not say business and personal money are mixed) | Much bigger feature; can be designed later |
+
+## T18 (2026-11-26)
+- Income values are prefixed `income:` instead of adding a column to categories.
+- Schema v8 adds transactions.gain_amount: one bank credit must stay one row (balances, message ids), so the profit split needs its own column.
+- Salary cycles: only an explicit non-Salary income category excludes a credit; no amount or date guessing. Safe-to-spend still counts all money from the salary sender.
+- Old wrong-side categories on income rows are kept and shown in lists; only charts, pickers and rules separate the sides.
+- Merchant rules without a usual kind get a Spending / Income switch.
+| D-L-7 | 2026-11-26 | Lead | Pay cycle: option A. An uncategorised credit from the salary sender 15+ days after salary still starts a cycle until the user gives it another category | Existing behaviour; no guessing by amount or date; user can change it |
+| D-T19-1 | 2026-11-26 | T19 | A new amount on a split payment keeps others' parts and changes your share; smaller than their parts, or turning it into money received, is refused with an explanation | Never leaves parts larger than the payment, and never drops a debt silently |
+| D-T19-2 | 2026-11-26 | T19 | No Undo where it would be partial: payee rule saved, Not my money link, first cash withdrawal that creates the Cash pocket | No false Undo |
+| D-T19-3 | 2026-11-26 | T19 | "Use for all" updates an existing rule for the payee (the old category switch always made a new one) and changes earlier payments only with a second switch | N14, no duplicate rules |
+| D11 | 2026-11-27 | Owner | Make automatic subscription and EMI detection clearly visible; add it where missing | Owner testing. Full loan tracker not requested |
+- T20: the EMI/subscription group is kept in the `planGroups` setting, not a new column (no schema change; backed up; old backups restore unchanged).

@@ -1,7 +1,9 @@
 // The Activity tab. The route keeps the name "Ledger" so navigate('Ledger', { accountId, token })
 // links keep working.
 import React, { useMemo, useState } from 'react'
-import { View, Text, SectionList, ScrollView, TouchableOpacity, TextInput } from 'react-native'
+import { View, Text, SectionList, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native'
+import { isPassRow } from '../services/MoneyKind'
+import { PASS_ROW_NOTE } from '../services/KindView'
 import { useIsFocused } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
@@ -10,7 +12,7 @@ import { Q } from '@nozbe/watermelondb'
 import withObservables from '@nozbe/with-observables'
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable'
 import { makeStyles, useTheme } from '../theme/ThemeContext'
-import { CATEGORIES } from '../constants/categories'
+import { categoryInfo, categoryLabel, subOf } from '../constants/categories'
 import { observeLiveTransactions, updateTransaction } from '../data/transactions'
 import { createRule } from '../data/rules'
 import { suggestPattern } from '../services/RuleEngine'
@@ -20,6 +22,8 @@ import { periodStart, accountOptions, activeFilterChips, daySections, rowKind, r
 import { watch, col } from '../data/util'
 import { parseTags } from '../services/Planning'
 import { afterChange } from '../services/PostChange'
+import askRegularSalary from '../components/askSalary'
+import { useApp } from '../AppContext'
 import { EmptyState } from '../components/ui'
 import { SegmentedControl } from '../components/kit'
 import FilterSheet from '../components/activity/FilterSheet'
@@ -36,8 +40,8 @@ const iconFor = (item) => {
   const kind = rowKind(item)
   if (kind === 'cash') return 'cash-outline'
   if (kind === 'transfer') return 'swap-horizontal-outline'
-  const category = CATEGORIES.find(c => c.name === item.category)
-  return category ? `${category.icon}-outline` : 'help-outline'
+  const { icon } = categoryInfo(item.category)
+  return `${icon}-outline`
 }
 
 const SwipeAction = ({ side, label, icon, danger, onPress, close }) => {
@@ -131,6 +135,7 @@ const Activity = ({ transactions, accounts, cards, hidden, route, navigation }) 
   const [sheet, setSheet] = useState(null) // 'filters' | 'hidden'
   const [selected, setSelected] = useState(null)
   const [categorizing, setCategorizing] = useState(null)
+  const { bumpPrefs } = useApp()
   const [requestDelete, undoBar] = useDeleteWithUndo()
 
   const setFilter = (patch) => { setFilters(f => ({ ...f, ...patch })); setLimit(PAGE) }
@@ -158,13 +163,16 @@ const Activity = ({ transactions, accounts, cards, hidden, route, navigation }) 
     else setFilter({ [key]: DEFAULT_FILTERS[key] })
   }
 
-  const chooseCategory = async (cat, applyAll) => {
+  const chooseCategory = async (cat, applyAll, sub) => {
     const tx = categorizing
     setCategorizing(null)
-    if (applyAll) await createRule({ pattern: suggestPattern(tx) || tx.merchant, mapped_merchant: tx.merchant, category: cat })
-    else await updateTransaction(tx, { category: cat })
+    if (applyAll) await createRule({ pattern: suggestPattern(tx) || tx.merchant, mapped_merchant: tx.merchant, category: cat, category_sub: sub })
+    else await updateTransaction(tx, { category: cat, category_sub: subOf(cat, sub) })
     afterChange().catch(() => {})
+    askRegularSalary(tx, cat, bumpPrefs)
   }
+
+  const startCategorizing = (tx) => (isPassRow(tx) ? Alert.alert('Cannot change this', PASS_ROW_NOTE) : setCategorizing(tx))
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
@@ -219,7 +227,7 @@ const Activity = ({ transactions, accounts, cards, hidden, route, navigation }) 
           <SectionList
             sections={sections}
             keyExtractor={item => item.id}
-            renderItem={({ item }) => <Row item={item} stamp={item.updated_at} onOpen={setSelected} onCategory={setCategorizing} onDelete={requestDelete} />}
+            renderItem={({ item }) => <Row item={item} stamp={`${item.updated_at}:${categoryLabel(item.category)}`}onOpen={setSelected} onCategory={startCategorizing} onDelete={requestDelete} />}
             renderSectionHeader={({ section }) => (
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle} accessibilityRole="header">{section.title}</Text>
@@ -264,8 +272,9 @@ const Activity = ({ transactions, accounts, cards, hidden, route, navigation }) 
       {sheet === 'hidden' ? <HiddenRepeatsSheet version={hidden.length} onClose={() => setSheet(null)} /> : null}
 
       {selected ? <TransactionDetail transaction={selected} onClose={() => setSelected(null)} onDelete={requestDelete} /> : null}
-      <CategoryPicker visible={!!categorizing} onClose={() => setCategorizing(null)} onSelect={chooseCategory}
-        current={categorizing && categorizing.category} merchant={categorizing && categorizing.merchant} />
+      <CategoryPicker visible={!!categorizing} onClose={() => setCategorizing(null)} onSelect={chooseCategory} tx={categorizing}
+        current={categorizing && categorizing.category} currentSub={categorizing && categorizing.category_sub}
+        merchant={categorizing && categorizing.merchant} />
       {undoBar}
     </View>
   )

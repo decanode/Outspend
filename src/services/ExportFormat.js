@@ -1,4 +1,6 @@
 import { dateLocale, formatMoney, homeCurrency } from '../regions'
+import { UNCATEGORIZED, NO_INCOME_CATEGORY, categoryLabel, subOf } from '../constants/categories'
+import { effectiveKind, isTransfer, passedOf, gainOf } from './MoneyKind'
 
 // Pure formatters for export. No I/O here so they can be unit-tested.
 
@@ -8,7 +10,9 @@ export const csvField = (value) => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-const EXPORT_COLUMNS = ['Date', 'Merchant', 'Amount', 'Currency', 'Type', 'Category', 'Source', 'Account', 'Notes', 'Has receipt', 'Your share', 'Tags', 'Transfer']
+const EXPORT_COLUMNS = ['Date', 'Merchant', 'Amount', 'Currency', 'Type', 'Category', 'Source', 'Account', 'Notes', 'Has receipt', 'Your share', 'Tags', 'Transfer', 'Kind', 'Passing through', 'Profit part']
+
+const categoryText = (value) => (value ? categoryLabel(value) : value)
 
 const exportRow = (t, names = {}) => [
   new Date(t.timestamp).toISOString(),
@@ -16,14 +20,17 @@ const exportRow = (t, names = {}) => [
   t.amount,
   t.currency || homeCurrency(),
   t.type,
-  t.category || '',
+  categoryText(t.category) || '',
   t.source,
   names[t.account_id] || names[t.card_id] || '',
   t.notes || '',
   t.receipt_path ? 'Yes' : 'No',
   t.my_share === null || t.my_share === undefined ? '' : t.my_share,
   t.tags || '',
-  t.transfer === 'AUTO' || t.transfer === 'USER' ? 'Yes' : 'No',
+  isTransfer(t) ? 'Yes' : 'No',
+  effectiveKind(t),
+  passedOf(t) || '', // this part of the amount counts in no total
+  gainOf(t) || '', // this part of investment money coming back counts as income (Profit)
 ]
 
 export const toCsv = (txs, names = {}) =>
@@ -43,13 +50,17 @@ export const toJson = (txs, names = {}) =>
       amount: t.amount,
       currency: t.currency || homeCurrency(),
       type: t.type,
-      category: t.category || null,
+      category: categoryText(t.category) || null,
+      categorySub: subOf(t.category, t.category_sub),
+      kind: effectiveKind(t),
       source: t.source,
       account: names[t.account_id] || names[t.card_id] || null,
       notes: t.notes || null,
       yourShare: t.my_share === null || t.my_share === undefined ? null : t.my_share,
       tags: t.tags ? t.tags.split(',') : [],
-      transfer: t.transfer === 'AUTO' || t.transfer === 'USER',
+      transfer: isTransfer(t),
+      passingThrough: passedOf(t) || null,
+      profitPart: gainOf(t) || null,
       linkedTransactionId: t.linked_transaction_id || null,
     })),
   }, null, 2)
@@ -69,7 +80,7 @@ export const buildBillHtml = (txs, { title = 'Outspend Group Bill Summary', rang
       <tr>
         <td>${escapeHtml(new Date(t.timestamp).toLocaleDateString(dateLocale()))}</td>
         <td>${escapeHtml(t.merchant)}</td>
-        <td>${escapeHtml(t.category || '')}</td>
+        <td>${escapeHtml(categoryText(t.category) || '')}</td>
         <td style="text-align:right">${escapeHtml(inr(t.amount))}</td>
       </tr>`).join('')
   return `<html>
@@ -89,13 +100,15 @@ const pctText = (p) => (p === null ? '' : `${p > 0 ? '+' : ''}${p}%`)
 /** One-page report card for a week or month (analysis comes from Insights.analyzePeriod). */
 export const buildReportHtml = (a, label) => {
   const cats = a.categories.slice(0, 5).map(c => `
-      <tr><td>${escapeHtml(c.name)}</td><td style="text-align:right">${escapeHtml(inr(c.amount))}</td>
+      <tr><td>${escapeHtml(categoryText(c.name))}</td><td style="text-align:right">${escapeHtml(inr(c.amount))}</td>
       <td style="text-align:right">${a.total > 0 ? Math.round((c.amount / a.total) * 100) : 0}%</td>
       <td style="text-align:right">${escapeHtml(pctText(c.deltaPct))}</td></tr>`).join('')
   const top = a.top.slice(0, 5).map(t => `
       <tr><td>${escapeHtml(new Date(t.timestamp).toLocaleDateString(dateLocale()))}</td><td>${escapeHtml(t.merchant)}</td>
-      <td>${escapeHtml(t.category)}</td><td style="text-align:right">${escapeHtml(inr(t.amount))}</td></tr>`).join('')
+      <td>${escapeHtml(categoryText(t.category))}</td><td style="text-align:right">${escapeHtml(inr(t.amount))}</td></tr>`).join('')
   const riser = a.movers.up[0]
+  const earned = (a.incomeCategories || []).map(c => `
+      <tr><td>${escapeHtml(c.name === UNCATEGORIZED ? NO_INCOME_CATEGORY : categoryText(c.name))}</td><td style="text-align:right">${escapeHtml(inr(c.amount))}</td></tr>`).join('')
   return `<html>
   <body style="font-family: sans-serif; padding: 20px;">
     <h1 style="color: #10b981; margin-bottom: 0;">Outspend report</h1>
@@ -106,6 +119,8 @@ export const buildReportHtml = (a, label) => {
       <tr><td>Saved</td><td style="text-align:right">${escapeHtml(inr(Math.max(a.net, 0)))}${a.savingsRate === null ? '' : ` (${a.savingsRate}%)`}</td></tr>
       <tr><td>Average per day</td><td style="text-align:right">${escapeHtml(inr(Math.round(a.avgPerDay)))}</td></tr>
     </table>
+    ${earned ? `<h3>Income by category</h3>
+    <table style="width:100%; border-collapse: collapse;">${earned}</table>` : ''}
     <h3>Top categories</h3>
     <table style="width:100%; border-collapse: collapse;">
       <tr style="border-bottom:1px solid #ccc"><th style="text-align:left">Category</th><th style="text-align:right">Spent</th><th style="text-align:right">Share</th><th style="text-align:right">Change</th></tr>${cats}

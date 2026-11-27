@@ -1,4 +1,6 @@
 import { formatMoney, scaled } from '../regions'
+import { countsAsSpending, isOrdinaryPayment } from './MoneyKind'
+import { categoryLabel } from '../constants/categories'
 
 const MINUTE = 60 * 1000
 
@@ -20,9 +22,9 @@ export const DUPLICATE_WINDOW_MS = 10 * MINUTE
  * history: plain transactions, not including `tx`.
  */
 export const detectAnomalies = (tx, history) => {
-  if (tx.type !== 'DEBIT' || tx.is_transfer || tx.transfer === 'AUTO' || tx.transfer === 'USER') return []
+  if (tx.type !== 'DEBIT' || tx.is_transfer || !countsAsSpending(tx) || !isOrdinaryPayment(tx)) return []
   const known = tx.merchant && tx.merchant !== 'Unknown Vendor'
-  const past = history.filter(h => h.id !== tx.id && h.type === 'DEBIT' && !h.is_deleted && h.transfer !== 'AUTO' && h.transfer !== 'USER')
+  const past = history.filter(h => h.id !== tx.id && h.type === 'DEBIT' && !h.is_deleted && countsAsSpending(h) && isOrdinaryPayment(h))
   const out = []
 
   if (known) {
@@ -45,7 +47,7 @@ export const detectAnomalies = (tx, history) => {
     if (sameCategory.length >= 5) {
       const typical = median(sameCategory.map(h => h.amount))
       if (tx.amount >= typical * 4 && tx.amount >= scaled(1000)) {
-        out.push({ kind: 'UNUSUAL', message: `${formatMoney(tx.amount)} is a large ${tx.category} payment (typical: ${formatMoney(Math.round(typical))}).` })
+        out.push({ kind: 'UNUSUAL', message: `${formatMoney(tx.amount)} is a large ${categoryLabel(tx.category)} payment (typical: ${formatMoney(Math.round(typical))}).` })
       }
     }
   }

@@ -3,6 +3,7 @@ import { col, watch } from './util'
 import { database } from '../db'
 import { myShareAfterSplit } from '../services/Planning'
 import { isCashMove } from '../services/CashPocket'
+import { passedOf, isPassRow } from '../services/MoneyKind'
 
 export const observeSplits = () => watch(col('splits').query())
 export const observeSplitsFor = (transactionId) => watch(col('splits').query(Q.where('transaction_id', transactionId)))
@@ -19,7 +20,8 @@ export const setSplits = async (tx, parts) => {
   const settled = existing.filter(s => s.is_settled)
   const settledTotal = settled.reduce((s, x) => s + x.amount, 0)
   const share = myShareAfterSplit(tx.amount, [...parts.map(p => p.amount), ...(settledTotal > 0 ? [settledTotal] : [])])
-  if (share === null) return false
+  // Money passing through (N10) stays inside your own share: others cannot owe you that part too.
+  if (share === null || share + 0.0005 < passedOf(tx) || isPassRow(tx)) return false
   const now = Date.now()
   await database.write(async () => {
     const ops = existing.filter(s => !s.is_settled).map(s => s.prepareDestroyPermanently())

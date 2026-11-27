@@ -5,6 +5,8 @@ import { looksLikeTransfer } from './TransferDetector'
 import { POCKET, CASH_MERCHANT, isCashWithdrawal, isCashReversal, isCashMove } from './CashPocket'
 import { findDoubleMessage } from './DuplicateGuard'
 import { homeCurrency } from '../regions'
+import { ruleKindFor } from './MoneyKind'
+import { suggestionFor, suggestionPatch } from './MerchantSuggest'
 
 export const DEDUPE_WINDOW_MS = 2 * 60 * 60 * 1000
 export const REFUND_LINK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
@@ -109,7 +111,22 @@ export const planIngest = (messages, ctx) => {
         }
         if (repeat) Object.assign(patch, { dup_state: 'SUSPECT', dup_of: repeat.target.id })
         if (parsed.merchant !== 'Unknown Vendor') patch.merchant = cat.merchant
-        if (cat.category) patch.category = cat.category
+        // The merchant list only fills an entry on which no category or kind was chosen.
+        if (!withdrawal && !match.category && !match.kind) {
+          const known = sureMatch({
+            ...match, ...patch, merchant: parsed.merchant !== 'Unknown Vendor' ? parsed.merchant : match.merchant,
+            transfer: match.transfer || (looksLikeTransfer(`${parsed.merchant} ${parsed.raw_text}`) ? 'AUTO' : null),
+            merchant_rule_id: cat.merchant_rule_id,
+          }, rules)
+          Object.assign(patch, known)
+        }
+        // What the user chose on the entry stays.
+        if (cat.category && !match.category && !patch.category) {
+          patch.category = cat.category
+          if (cat.category_sub) patch.category_sub = cat.category_sub
+        }
+        const usual = !match.kind && !withdrawal ? ruleKindFor(cat.kind, match) : null
+        if (usual) Object.assign(patch, { kind: usual, kind_source: 'RULE' })
         updates.push({ id: match.id, patch })
         Object.assign(match, patch) // later messages in this batch compare against the upgraded row
         continue
@@ -142,7 +159,15 @@ export const planIngest = (messages, ctx) => {
       is_deleted: false,
       dup_state: null,
       dup_of: null,
+      category_sub: cat.category_sub,
+      kind: null,
+      kind_source: null,
     }
+    // The payee's usual kind. Cash withdrawals and their reversals keep the cash rules.
+    const usual = !withdrawal && !isCashReversal(parsed) ? ruleKindFor(cat.kind, draft) : null
+    if (usual) Object.assign(draft, { kind: usual, kind_source: 'RULE' })
+    // Then the merchant list, over the keyword guess. A payee that needs a name still needs one.
+    Object.assign(draft, sureMatch(draft, rules))
 
     if (withdrawal) {
       draft.transfer = 'AUTO'
@@ -166,7 +191,10 @@ export const planIngest = (messages, ctx) => {
       }
       if (original) {
         draft.linked_transaction_id = original.id || original.tempId
-        if (!draft.category) draft.category = original.category || null
+        if (!draft.category) {
+          draft.category = original.category || null
+          draft.category_sub = original.category_sub || null
+        }
         draft.account_id = draft.account_id || original.account_id || null
         draft.card_id = draft.card_id || original.card_id || null
       }
@@ -192,6 +220,12 @@ export const planIngest = (messages, ctx) => {
   return { creates, updates, skipped, skippedDetails }
 }
 
+/** What the merchant list is sure of for a payment being captured. Suggestions are not applied. */
+const sureMatch = (row, rules) => {
+  const found = suggestionFor(row, { rules })
+  return found && found.confidence === 'sure' ? suggestionPatch(found, 'LIST') : {}
+}
+
 const isCashEntry = (t, accounts) =>
   t.payment_mode === 'CASH' || accounts.some(a => a.id === t.account_id && a.type === 'CASH')
 
@@ -203,7 +237,10 @@ const fillBlanks = (target, extra, creates, updates) => {
   if (unnamed && extra.merchant && extra.merchant !== 'Unknown Vendor') {
     patch.merchant = extra.merchant
     patch.needs_review = false
-    if (!target.category && extra.category) patch.category = extra.category
+    if (!target.category && extra.category) {
+      patch.category = extra.category
+      if (extra.category_sub) patch.category_sub = extra.category_sub
+    }
   }
   if (!target.account_id && !target.card_id) {
     if (extra.card_id) patch.card_id = extra.card_id

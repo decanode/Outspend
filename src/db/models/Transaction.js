@@ -34,4 +34,9 @@ export default class Transaction extends Model {
   @field('dup_of') dup_of
   @field('sms_sender') sms_sender
   @field('captured_via') captured_via
+  @field('kind') kind
+  @field('kind_source') kind_source
+  @field('category_sub') category_sub
+  @field('pass_amount') pass_amount
+  @field('gain_amount') gain_amount
 }

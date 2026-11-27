@@ -8,6 +8,7 @@ import { recordCashPayment, recordCashWithdrawal } from '../src/data/cash'
 
 jest.mock('../src/data/transactions', () => ({ createTransaction: jest.fn() }))
 jest.mock('../src/data/cash', () => ({ recordCashPayment: jest.fn(), recordCashWithdrawal: jest.fn() }))
+jest.mock('../src/data/kinds', () => ({ setPayeeUsual: jest.fn() }))
 
 const DOT = { decimal: '.', decimals: 2 }
 const COMMA = { decimal: ',', decimals: 2 }
