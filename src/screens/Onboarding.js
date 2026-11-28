@@ -11,7 +11,7 @@ import { ensureTrialStarted } from '../services/BillingService'
 import { pickBackupFile, restoreEncryptedBackup, photoSummary } from '../services/BackupService'
 import { PassphraseSheet } from '../components/SecuritySheets'
 import RegionPicker from '../components/RegionPicker'
-import HowToCapture from './HowToCapture'
+import GuideVideo from '../components/GuideVideo'
 import { pasteAndOffer } from '../components/captureFlow'
 import { SHORTCUT_URL } from '../config'
 import { applyRegionSettings, getRegion, regionById, currencySymbol } from '../regions'
@@ -30,7 +30,6 @@ export default function Onboarding({ onComplete }) {
   const [progress, setProgress] = useState(null)
   const [restoreText, setRestoreText] = useState(null)
   const [pickRegion, setPickRegion] = useState(false)
-  const [showHelp, setShowHelp] = useState(false)
   const [gotShortcut, setGotShortcut] = useState(false)
   const [region, setRegionState] = useState(() => getRegion())
 
@@ -87,15 +86,16 @@ export default function Onboarding({ onComplete }) {
         )}
         {step === 2 && Platform.OS === 'ios' && (
           <>
-            <Text style={styles.title} accessibilityRole="header">{gotShortcut ? 'Added it?' : 'Add the shortcut'}</Text>
-            <Text style={styles.subtitle}>It sends bank messages to Outspend.</Text>
+            <Text style={styles.title} accessibilityRole="header">Watch, then set up</Text>
+            {/* On the page itself, not in a pop-up: the earlier pop-up did not appear on the owner's iPhone. */}
+            <GuideVideo />
             {SHORTCUT_URL ? (
               <Button title={gotShortcut ? 'Get it again' : 'Get the shortcut'} variant={gotShortcut ? 'ghost' : 'primary'} style={styles.full}
-                onPress={() => Linking.openURL(SHORTCUT_URL).then(() => setGotShortcut(true)).catch(() => setShowHelp(true))} />
+                onPress={() => Linking.openURL(SHORTCUT_URL).then(() => setGotShortcut(true))
+                  .catch(() => Alert.alert('Could not open the link', 'Check your internet and try again.'))} />
             ) : null}
             <Button title={gotShortcut ? 'Continue' : 'Skip'} variant={gotShortcut ? 'primary' : 'ghost'} style={styles.full}
               onPress={async () => { await initNotifications().catch(() => {}); setStep(3) }} />
-            <Button title="See the steps" variant="ghost" onPress={() => setShowHelp(true)} style={styles.full} />
           </>
         )}
         {step === 2 && Platform.OS !== 'ios' && (
@@ -119,10 +119,9 @@ export default function Onboarding({ onComplete }) {
         {step === 3 && Platform.OS === 'ios' && (
           <>
             <Text style={styles.title} accessibilityRole="header">You are set</Text>
-            <Text style={styles.subtitle}>Next, create the automation.</Text>
-            <Button title="Create automation" onPress={() => setShowHelp(true)} style={styles.full} />
+            <Button title="Let's go" onPress={finish} style={styles.full} />
+            <Button title="Watch the guide again" variant="ghost" onPress={() => setStep(2)} style={styles.full} />
             <Button title="Paste a message" variant="ghost" onPress={async () => { await finish(); await pasteAndOffer() }} style={styles.full} />
-            <Button title="Let's go" variant="ghost" onPress={finish} style={styles.full} />
           </>
         )}
         {step === 3 && Platform.OS !== 'ios' && (
@@ -136,7 +135,6 @@ export default function Onboarding({ onComplete }) {
           </>
         )}
       </ScrollView>
-      {showHelp ? <HowToCapture onClose={() => setShowHelp(false)} /> : null}
       <RegionPicker visible={pickRegion} initialRegion={region.id} initialCurrency={region.currency} onClose={() => setPickRegion(false)}
         onSave={async (id, currency) => {
           const next = applyRegionSettings({ region: id, currency, numberStyle: 'AUTO' })

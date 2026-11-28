@@ -46,16 +46,22 @@ struct AddTransactionIntent: AppIntent {
       )
     }
 
+    var saved = false
     if let handle = try? FileHandle(forWritingTo: file), let bytes = line.data(using: .utf8) {
       defer { try? handle.close() }
-      _ = try? handle.seekToEnd()
-      try? handle.write(contentsOf: bytes)
+      do {
+        _ = try handle.seekToEnd()
+        try handle.write(contentsOf: bytes)
+        saved = true
+      } catch {
+        saved = false
+      }
     }
 
-    // Schedule a subtle notification confirmation so the user knows the background capture worked.
+    // The message is only queued here: the app reads it, and adds a payment, when it is next opened.
     let content = UNMutableNotificationContent()
     content.title = "Outspend"
-    content.body = "Bank transaction captured silently"
+    content.body = saved ? "Message received. Open Outspend to check it." : "Could not save the message. Paste it in Outspend."
     content.sound = .default
     let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
     UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)

@@ -47,9 +47,16 @@ workflows:
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT" ios/Outspend/Info.plist
       - name: Build the IPA
         script: |
+          # Codemagic only prints "Failed to archive". On failure, show Xcode's real errors from its log.
           xcode-project build-ipa \
             --workspace "$CM_BUILD_DIR/ios/Outspend.xcworkspace" \
-            --scheme Outspend
+            --scheme Outspend || {
+              echo "===== XCODE ERRORS ====="
+              grep -hE -B3 -A3 "error:|error :|requires a provisioning profile|doesn't (include|support)|The following build commands failed" /tmp/xcodebuild_logs/*.log | head -150
+              echo "===== LAST 40 LINES ====="
+              tail -n 40 /tmp/xcodebuild_logs/*.log
+              exit 1
+            }
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log

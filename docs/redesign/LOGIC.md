@@ -350,3 +350,9 @@ I-O-4 follow-up (2026-11-27): audited every file with a Field or TextInput. Form
 - Delete all data clears every capture file (app group and Documents) before and after the wipe. A backup first adds what is queued.
 - iPhone UI: microphone hidden (VOICE_SUPPORTED); an unset optional date shows its own button (the iOS compact picker always shows a date); privacy and lock texts have iPhone wording.
 - Tests: __tests__/iosCapture.test.js.
+
+## I-O-6 iPhone capture status (2026-11-28, lead)
+New. The last 5 queued messages are noted (outcome and a preview with long numbers hidden; nothing kept from one-time codes) in the captureLog setting: not backed up, cleared by Delete all data with the other settings. The Swift action now says "Message received. Open Outspend to check it." only when the write succeeded. Files: services/CaptureStatus.js, PendingCaptures.js, Settings screen, OutspendCaptureIntent.swift. Swift not compiled; not device-verified.
+
+## iPhone setup guide video (2026-11-28, lead)
+New. assets/guide/ios-setup.mp4 (about 2.7 MB, offline). components/GuideVideo.ios.js shows play and four jump points (0, 9, 82, 106 s); GuideVideo.js is empty for Android. Onboarding step 2 shows it inline (the pop-up help did not appear in the owner's recording; cause not confirmed). Settings/Today help shows the video, Get the shortcut, and optional written steps matching the video. Not built or tested on an iPhone.

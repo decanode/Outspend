@@ -32,6 +32,7 @@ import { clearWidget } from '../services/WidgetSync'
 import { cancelAllReminders } from '../services/NotificationService'
 import { pasteAndOffer } from '../components/captureFlow'
 import { clearPendingCaptures, drainPendingCaptures } from '../services/PendingCaptures'
+import { describeEntry, NOTHING_RECEIVED } from '../services/CaptureStatus'
 import { useApp } from '../AppContext'
 
 const RANGES = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year']]
@@ -146,6 +147,15 @@ export default function Settings({ navigation }) {
     const r = await importInboxSince(s.onboardingStartDate || Date.now() - 90 * 86400000)
     await updateSettings({ lastAuditAt: Date.now() })
     Alert.alert('Sync complete', `${r.created} new, ${r.merged} matched to your entries.`)
+  })
+
+  const checkCapture = () => run('Checking', async () => {
+    await drainPendingCaptures()
+    const last = (await getSettings()).captureLog?.[0]
+    Alert.alert(
+      last ? `Last message, ${formatDateTime(last.at)}` : 'Nothing received',
+      last ? describeEntry(last) : NOTHING_RECEIVED
+    )
   })
 
   const changeStart = (days) => {
@@ -268,6 +278,7 @@ export default function Settings({ navigation }) {
           <>
             <NavRow icon="clipboard-outline" title="Paste a bank message" subtitle="Copy it in Messages first" onPress={pasteAndOffer} />
             <NavRow icon="help-circle-outline" title="How to add bank messages" onPress={() => setShowHelp(true)} />
+            <NavRow icon="pulse-outline" title="Check automatic capture" subtitle="See what arrived last" onPress={checkCapture} />
           </>
         ) : <NavRow icon="sync-outline" title="Sync SMS now" onPress={resync} />}
         {ios ? null : <NavRow icon="calendar-outline" title="Change history start date" onPress={() => setShowRange(true)} />}

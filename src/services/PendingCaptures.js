@@ -2,7 +2,8 @@ import { File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
 import { handleSharedText } from './SmsIngest'
 import { parsePendingLines } from './SharedCapture'
-import { getSettings } from './Settings'
+import { getSettings, updateSettings } from './Settings'
+import { captureEntry, addEntry } from './CaptureStatus'
 import { loadCategories } from '../data/categories'
 import { applyRegionSettings, guessRegionId } from '../regions'
 
@@ -32,6 +33,16 @@ const newBatch = (dir) => {
   }
 }
 
+// Keeping the status must never stop a message from being saved.
+const note = async (entry) => {
+  try {
+    const settings = await getSettings()
+    await updateSettings({ captureLog: addEntry(settings.captureLog, entry) })
+  } catch (e) {
+    console.error('Could not keep the capture status', e)
+  }
+}
+
 /** Save one batch. The file is deleted only when nothing in it is left unsaved. */
 const saveBatch = async (dir, name) => {
   const file = new File(dir, name)
@@ -43,10 +54,14 @@ const saveBatch = async (dir, name) => {
       try {
         const r = await handleSharedText(text, at, { queued: true })
         if (!r) unsaved++ // the app is not set up: keep the message
-        else if (r.created || r.merged) added++
+        else {
+          if (r.created || r.merged) added++
+          await note(captureEntry(text, r))
+        }
       } catch (e) {
         unsaved++
         console.error('Could not save a queued message', e)
+        await note(captureEntry(text, null, { error: true }))
       }
     }
     if (unsaved) return added
