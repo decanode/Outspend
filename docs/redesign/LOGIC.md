@@ -384,3 +384,9 @@ Tests: __tests__/loans.test.js (includes the v8 -> v9 upgrade: totals and balanc
 - "Still using it?" (PlanState.stillUsing): active SUB items only, matched charges spanning 180+ days and still charging; per item every 180 days at most; after any answer nothing for 30 days.
 - Reminders (PlanState.planReminders, NotificationService.refreshPlanReminders; ids trial-, loan-): trial 3 days before its end; loan 3 days before the next due day, one ahead, none past expected end or while its tracked EMI is active. Refreshed on app start, restore and Money edits.
 - Not done: Today shows nothing for loans. PotMotion uses incomeEntries, so a loan received shows no coins (N18 says money that came in; lead to decide).
+
+## N19: coin heap (2026-11-29)
+- `potGeometry.PILE` is a fixed, seeded list of coin places. A level of 0-1 shows the coins whose rank (height, the sides slightly later) is within the level's threshold. Level 0 shows none, level 1 shows all. A coin shown at one level is shown at every higher level.
+- The number of coins is decoration. It stands for no number of rupees or other money.
+- Only coins near the top hop, and only while the drawn level is moving. Each coin is memoised, so buried coins are not drawn again from JavaScript.
+- Twinkles use the native driver and stop when Today is covered or out of view, while coins play, or with reduce motion on.

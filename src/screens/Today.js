@@ -140,6 +140,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
               {/* Tapping skips the coins. The amount and its spoken label are always the live ones. */}
               <Pressable style={styles.potTouch} onPress={pot.skip} disabled={!pot.playing} accessible={false}>
                 <Pot width={potWidth} level={pot.level} value={formatMoney(result.safeToday)} caption="safe to spend today"
+                  motion={pot.playing} twinkle={focused && !covered}
                   accessibilityLabel={`Money pot. ${formatMoney(result.safeToday)} safe to spend today. ${potShare(result)}.`} />
                 {pot.playing ? (
                   <PotCoins key={pot.playing.key} kind={pot.playing.kind} count={pot.playing.coins} label={pot.playing.label} width={potWidth} />

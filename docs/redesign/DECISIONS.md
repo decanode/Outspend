@@ -166,3 +166,10 @@ T23 (2026-11-28): links waiting for unlock are kept in memory only (max 5, repea
 ## T22 (2026-11-28)
 Small reversible choices for loans and subscription states (details in LOGIC.md "T22"): "Loan received" is not offered for card credits, cash reversals or passing-through rows; card bill payments cannot be linked to a loan; blank principal is never guessed; "Still using it?" needs 180 days of charges and repeats at most every 180 days; no loan reminder while its tracked EMI reminds.
 | D-L-9 | 2026-11-28 | Lead | "Loan received" does not trigger coins-in (it is borrowed money, treated like passing-through and transfers) | Avoid celebrating debt; matches current behaviour |
+
+## Pot restyle (2026-11-29)
+| ID | Date | By | Decision | Why |
+|---|---|---|---|---|
+| D-P-1 | 2026-11-29 | Owner | Amount stays inside the pot, without a box (option A) | The dark box looked wrong |
+| D-P-2 | 2026-11-29 | Owner | A heap of coins instead of liquid | Looks like money in a pot |
+| D-P-3 | 2026-11-29 | Lead | Drawn with react-native-svg and Animated only, no new library | Keeps the app small and offline |

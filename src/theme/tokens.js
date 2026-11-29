@@ -19,6 +19,13 @@ export const palettes = {
   },
 }
 
+// The money pot holds gold coins on the indigo hero in both themes. potInk edges the amount written over them.
+export const coinColors = {
+  faces: ['#FFCD42', '#FFDC62', '#FAC02E'], rings: ['#E89E0E', '#F3B01C', '#DE9208'], edges: ['#D68604', '#E0920A', '#C87A02'],
+  line: '#BC7400', edgeLine: '#A66200', shine: '#FFF6C4', mark: '#9E5E00',
+  potInk: '#3E2882', potShade: '#0A063C', lip: '#D6D1FA', mouth: '#3F30AA',
+}
+
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 }
 export const radius = { sm: 12, md: 16, lg: 20, xl: 28, hero: 40 }
 export const fontSize = { caption: 12, body: 14, bodyLarge: 16, title: 20, heading: 28, display: 44, hero: 56 }

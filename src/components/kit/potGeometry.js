@@ -3,25 +3,97 @@
 export const POT_WIDTH = 250
 export const POT_HEIGHT = 212
 const BOTTOM = 206 // lowest point of the pot body
-const FULL = 66 // liquid surface when full: just under the neck's flare
-const WAVE = 10
-const WAVE_PERIOD = 125 // one crest and one trough
+const FULL_HEIGHT = 158 // height of the heap when the pot is nearly full
 
 export const POT_BODY = 'M88 46h74c-3 12 2 18 16 24 31 14 48 39 48 68 0 43-45 68-101 68S24 181 24 138c0-29 17-54 48-68 14-6 19-12 16-24z'
 
 export const clampLevel = (level) => (Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0)
+const unit = (v) => Math.min(1, Math.max(0, v))
 
-/** The liquid shape for a level of 0-1, or null when the pot is empty. */
-export const liquidPath = (level) => {
-  const l = clampLevel(level)
-  if (l === 0) return null
-  const y = Math.round(BOTTOM - l * (BOTTOM - FULL))
-  // The wave slides sideways as the level moves, so the surface looks alive without a timer.
-  const start = -Math.round(((1 - l) * 500) % WAVE_PERIOD) + 0
-  return `M${start} ${y}q31-${WAVE} 62 0t63 0t63 0t62 0t63 0t62 0V${POT_HEIGHT}H${start}z`
+// Half the width of the pot body at some heights, to leave out coins that would never be seen.
+const OUTLINE = [[46, 37], [64, 39], [70, 53], [90, 83], [110, 96], [138, 101], [160, 92], [181, 77], [195, 54], [206, 20]]
+const halfWidth = (y) => {
+  if (y <= OUTLINE[0][0]) return OUTLINE[0][1]
+  const i = OUTLINE.findIndex(([at]) => at >= y)
+  if (i < 0) return OUTLINE[OUTLINE.length - 1][1]
+  const [y0, w0] = OUTLINE[i - 1]
+  const [y1, w1] = OUTLINE[i]
+  return w0 + ((w1 - w0) * (y - y0)) / (y1 - y0)
 }
 
-/** Shrinks long amounts so they stay inside the pot's label. */
+// A small seeded generator: the heap must look the same every time it is drawn.
+const seeded = (start) => {
+  let seed = start
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// [tilt in degrees, carries the currency mark]
+const LIES = [[-17, false], [-7, true], [0, false], [8, true], [18, false]]
+const tenth = (v) => Math.round(v * 10) / 10
+
+const buildPile = () => {
+  const random = seeded(7)
+  const between = (a, b) => a + random() * (b - a)
+  const coins = []
+  for (let row = 0, y = 203; y > 46; row += 1, y -= 9) {
+    for (let x = 22 + (row % 2 ? 11.5 : 0); x < 232; x += 21.5) {
+      const cx = x + between(-3.5, 3.5)
+      const cy = y + between(-2.6, 2.6)
+      const [tilt, mark] = LIES[Math.floor(random() * LIES.length)]
+      const coin = {
+        id: coins.length, x: tenth(cx), y: tenth(cy), rx: tenth(between(13.5, 15.5)), ry: tenth(between(6.5, 7.75)),
+        tilt, mark, tone: Math.floor(random() * 3), phase: random(),
+        // when it joins the heap: by height, the sides a little after the middle
+        rank: BOTTOM - cy + 13 * Math.min(1, ((cx - POT_WIDTH / 2) / 92) ** 2) + between(-3, 3),
+      }
+      if (Math.abs(cx - POT_WIDTH / 2) - coin.rx < halfWidth(cy)) coins.push(coin)
+    }
+  }
+  return coins.sort((a, b) => b.y - a.y) // lower coins are drawn first, so upper ones lie on top
+}
+
+/** Every coin the pot can hold. The count is for the look only: it stands for no amount. */
+export const PILE = buildPile()
+const TOP_RANK = Math.max(...PILE.map(c => c.rank))
+
+/** Coins up to this rank are in the heap at a level of 0-1. */
+export const pileThreshold = (level) => {
+  const l = clampLevel(level)
+  if (l === 0) return -Infinity
+  return l * FULL_HEIGHT + 6 + unit((l - 0.9) / 0.1) * Math.max(0, TOP_RANK - FULL_HEIGHT - 6)
+}
+
+export const pileAt = (level) => {
+  const threshold = pileThreshold(level)
+  return PILE.filter(c => c.rank <= threshold)
+}
+
+/** 1 for a coin that has only just reached the heap, falling to 0 for one buried deeper. */
+export const topness = (coin, level) => unit(1 - (pileThreshold(level) - coin.rank) / 11)
+
+/** How far a top coin is thrown up while the level is moving; `strength` 0 = at rest. */
+export const coinLift = (coin, level, strength) => {
+  if (!strength) return 0
+  const near = topness(coin, level)
+  return Math.round(near * unit(strength) * (3 + 9 * Math.abs(Math.sin(level * 55 + coin.phase * 6.3))) * 2) / 2
+}
+
+/** Up to three coins on top of a resting heap that may twinkle: { id, x, y } in viewBox units. */
+export const twinkleSpots = (level) => {
+  const tops = pileAt(level).filter(c => topness(c, level) > 0.4 && c.y > 56 && Math.abs(c.x - POT_WIDTH / 2) < 80)
+  const picked = []
+  for (const c of tops.sort((a, b) => b.phase - a.phase)) {
+    if (picked.length < 3 && picked.every(p => Math.abs(p.x - (c.x - 6)) > 36)) picked.push({ id: c.id, x: c.x - 6, y: c.y - 4 })
+  }
+  return picked
+}
+
+/** Shrinks long amounts so they stay inside the pot. */
 export const valueFontSize = (text) => {
   const length = String(text || '').length
   return length <= 5 ? 48 : Math.max(22, Math.floor(270 / length))
