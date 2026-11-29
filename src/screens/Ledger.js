@@ -18,7 +18,7 @@ import { createRule } from '../data/rules'
 import { suggestPattern } from '../services/RuleEngine'
 import { formatMoney } from '../services/Analytics'
 import { DEFAULT_FILTERS, filterTransactions, hasActiveFilters, spentIn } from '../services/LedgerFilter'
-import { periodStart, accountOptions, activeFilterChips, daySections, rowKind, rowSubtitle } from '../services/ActivityView'
+import { periodStart, accountOptions, activeFilterChips, daySections, rowKind, rowSubtitle, chartsLinkToken } from '../services/ActivityView'
 import { watch, col } from '../data/util'
 import { parseTags } from '../services/Planning'
 import { afterChange } from '../services/PostChange'
@@ -188,7 +188,7 @@ const Activity = ({ transactions, accounts, cards, hidden, route, navigation }) 
         />
       </View>
 
-      {view === 'insights' ? <Insights transactions={transactions} now={now} /> : (
+      {view === 'insights' ? <Insights transactions={transactions} now={now} chartsToken={chartsLinkToken(params, viewPick.token)} /> : (
         <>
           <View style={styles.searchRow}>
             <TextInput

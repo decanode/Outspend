@@ -208,3 +208,30 @@ Problem: money borrowed, passed to a person, returned and repaid shows as spendi
 - Android behaviour must not change.
 - 2026-11-27, I1-I3 (N17): background captures differ from main in one way: without a bank reference, the same wording again is counted (flagged if within 10 minutes, or already pasted within 2 hours) instead of dropped. iPhone onboarding has a Paste button on its last step. The share-sheet steps are no longer in "Add bank messages" (as in main); the link still works. outspend://capture?auto=1 still adds without asking, as in main (open, ISSUES I-I-4).
 2026-11-27 N17: iPhone entry flow is the "Add to Outspend" shortcut (config SHORTCUT_URL): onboarding and help lead with "Get the shortcut"; Paste stays as the other way. Screen-by-screen steps pending the owner's screenshots.
+
+### Round 6 (added 2026-11-28, owner: "complete all the changes for both OS")
+
+#### N18 Pot coin animation (preview approved direction: salary day = 100%)
+- 100% = what can be spent when the period starts (after setting aside bills and goals). Fill = money left / that; never above 100%. Show "X% of your pot left". With a budget and no salary, full at the start of the period. No saved budget or salary: no pot, no animation.
+- The amount sits on a dark label inside the pot so it reads at any level.
+- On opening or returning to the app: animate only changes since the pot was last seen: one combined coins-in (first) and one combined coins-out, about 2 seconds each, a small label with the amount. Never replay. Nothing on the very first view.
+- Coins in: money that came in. If it does not raise what can be spent, a few coins and the label only; level and safe amount unchanged. Salary arriving gets the biggest version and fills the pot.
+- Coins out: spending including EMIs. No animation for ATM withdrawals (cash spends animate when recorded), own-account transfers, investments, passing-through legs or app-made rows; netted interest/fee that changes totals does animate.
+- More coins for larger amounts, with a cap. Tap skips. Off with reduce motion. No sound; one light vibration that follows the vibration setting. No new animation library. Must stay smooth on a mid-range Android phone.
+
+#### N19 Loans (own borrowing; money lent or passed on stays in N10)
+- "What was this?" on money received offers "Loan received": not income, not spending; balances still move.
+- Money > Loans: lender, amount borrowed, EMI amount and due day, expected end; optionally linked to a tracked EMI and to a tracked card. Payments are linked only when the user confirms (suggestions allowed); early repayments and closing.
+- What is still owed: from the figure the user enters from the lender's statement (with its date), reduced only by principal that is known. Never treat a whole EMI as principal. If the split is unknown say "estimated" or "not known". Interest and fees shown when known.
+- Spending totals do not change because of a loan record (EMIs already count). Loan balances are shown separately, not subtracted from "money you have right now". A debt already inside a tracked card's due is never counted twice.
+- Optional due reminders. Backup, restore (old backups still restore), delete all. Additive schema only.
+
+#### N20 Subscriptions
+- One list of subscriptions with monthly and yearly cost; "Mark cancelled" keeps history (it does not cancel with the company, and says so) and stops reminders and set-asides; optional free-trial end date with a reminder; an occasional dismissable "Still using it?" check.
+
+#### Fixes
+- Capture links never add without confirmation (auto/silent ignored); a link arriving while the app is locked must not be lost. The background App Intent queue is unchanged.
+- I-T12-2 shop "thank you for payment" must not hide a purchase; I-T6-2 Today's "All charts and reports" opens All charts; I-T7-1 undo for Settle; I-T2-2 the daily background job must not require a network.
+- 2026-11-28, T21 (N18): built as designed, with these points. Coins also play for payments arriving while Today is in view. The number inside the pot does not count up or down (it is always the live one; only the level and coins move). Late messages play only up to 3 days old; a bulk history import is silent. The wave slides only while the level moves. The pot no longer fills from empty when first shown. Not device-verified.
+- 2026-11-28, T22 (N19, N20): built on schema v9 (LOGIC.md "T22"). Loans sit in their own Money section, above money owed to you. A loan and "Loan received" are independent (receiving one does not create a record). Card bill payments cannot be linked to a loan. Free-trial date is offered for subscriptions, not EMIs. "Still using it?" shows only in Money > Every month. Cancelled items are collapsed there except ones that charged again. Nothing added to Today.
+2026-11-29 N18/5.1: the pot is always shown on Today. With no budget or salary it is empty and shows the amount spent this period, with the invite below. No coin animation in that state.

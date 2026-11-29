@@ -36,7 +36,7 @@ const sameAsSchema = (table, cols) => {
 }
 
 describe('schema migrations', () => {
-  test('schema is at v8', () => expect(schema.version).toBe(8))
+  test('schema is at v9', () => expect(schema.version).toBe(9))
 
   test('v7 -> v8 only adds the optional profit-part column', () => {
     const steps = stepsForMigration({ migrations, fromVersion: 7, toVersion: 8 })

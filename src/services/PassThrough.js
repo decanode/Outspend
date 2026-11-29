@@ -34,6 +34,7 @@ export const linkProblem = (tx, role) => {
   if (isForeignCurrency(tx)) return 'foreign'
   if (isInRole(role) ? tx.type === 'DEBIT' : tx.type !== 'DEBIT') return 'direction'
   if (effectiveKind(tx) === KIND.CASH) return 'cash_move'
+  if (effectiveKind(tx) === KIND.LOAN_IN) return 'loan_received' // N19: the user's own borrowing
   return null
 }
 

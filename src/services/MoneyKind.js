@@ -40,13 +40,14 @@ export const isOrdinaryPayment = (t) => !isPassRow(t) && !passedOf(t)
 export const KIND = Object.freeze({
   SPEND: 'SPEND', INCOME: 'INCOME', INVEST: 'INVEST', TRANSFER: 'TRANSFER', CASH: 'CASH',
   LOAN: 'LOAN', PASS: 'PASS', REFUND: 'REFUND',
+  LOAN_IN: 'LOAN_IN', // N19: money the user borrowed. Neither income nor spending; balances still move
 })
 
-const { SPEND, INCOME, INVEST, TRANSFER, CASH, LOAN, REFUND } = KIND
+const { SPEND, INCOME, INVEST, TRANSFER, CASH, LOAN, REFUND, LOAN_IN } = KIND
 
 const BY_TYPE = {
   DEBIT: [SPEND, LOAN, INVEST, TRANSFER, CASH],
-  CREDIT: [INCOME, REFUND, INVEST, TRANSFER],
+  CREDIT: [INCOME, LOAN_IN, REFUND, INVEST, TRANSFER],
   REFUND: [REFUND, INCOME, INVEST, TRANSFER],
 }
 
@@ -61,7 +62,9 @@ const isCardBillPayment = (t) => t.type === 'DEBIT' && isCardPaymentText(t.raw_t
  */
 export const kindsFor = (t) => {
   const kinds = BY_TYPE[t.type] || []
-  return isCardBillPayment(t) ? kinds.filter(k => k !== LOAN) : kinds
+  if (isCardBillPayment(t)) return kinds.filter(k => k !== LOAN)
+  // Money posted to a card, or returned into the cash pocket, is never a loan received.
+  return t.card_id || t.to_account_id ? kinds.filter(k => k !== LOAN_IN) : kinds
 }
 
 /**
@@ -71,7 +74,8 @@ export const kindsFor = (t) => {
 export const choosableKinds = (t) => {
   if (isPassRow(t)) return []
   const kinds = kindsFor(t)
-  return t.pass_amount > 0 ? kinds.filter(k => k !== CASH) : kinds
+  // A borrowing held by a passing-through record (N10) cannot also be the user's own loan (N19).
+  return t.pass_amount > 0 ? kinds.filter(k => k !== CASH && k !== LOAN_IN) : kinds
 }
 
 const flagged = (t) =>t.transfer === 'AUTO' || t.transfer === 'USER'

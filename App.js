@@ -18,6 +18,7 @@ import Money from './src/screens/Money'
 import Settings from './src/screens/Settings'
 import LockScreen from './src/components/LockScreen'
 import useCaptureLink from './src/components/useCaptureLink'
+import { insightsLinkParams } from './src/services/ActivityView'
 import usePendingCaptures from './src/components/usePendingCaptures'
 import Paywall from './src/screens/Paywall'
 import Onboarding from './src/screens/Onboarding'
@@ -78,10 +79,10 @@ const AppTabBar = ({ state, navigation, onAdd }) => {
 }
 
 // Analytics now lives in the Activity tab: this route only forwards links to Insights.
-const AnalyticsLink = ({ navigation }) => {
+const AnalyticsLink = ({ navigation, route }) => {
   useFocusEffect(useCallback(() => {
-    navigation.navigate('Ledger', { view: 'insights', token: uniqueToken() })
-  }, [navigation]))
+    navigation.navigate('Ledger', insightsLinkParams(route.params, uniqueToken()))
+  }, [navigation, route.params]))
   return null
 }
 
@@ -155,6 +156,7 @@ export default function App() {
   const [prefsVersion, setPrefsVersion] = useState(0)
   const [pendingSalary, setPendingSalary] = useState(null) // { merchant } when the "salary arrived?" notification was tapped
   const backgroundedAt = useRef(null)
+  const [away, setAway] = useState(false) // in the background, or back but the lock is not yet decided
   const fontsReady = useAppFonts()
   const [access, setAccess] = useState({ status: 'trial', trialDaysLeft: 30, hasAccess: true, enforced: false })
 
@@ -241,17 +243,20 @@ export default function App() {
     const sub = AppState.addEventListener('change', async (state) => {
       if (state === 'background' || state === 'inactive') {
         if (backgroundedAt.current === null) backgroundedAt.current = Date.now()
+        setAway(true)
         return
       }
       const since = backgroundedAt.current
       backgroundedAt.current = null
-      if (state === 'active' && shouldLockOnResume({ enabled: await isLockActive(), backgroundedAt: since })) setLocked(true)
+      if (state !== 'active') return
+      if (shouldLockOnResume({ enabled: await isLockActive(), backgroundedAt: since })) setLocked(true)
+      if (backgroundedAt.current === null) setAway(false) // not if the app left again meanwhile
     })
     return () => sub.remove()
   }, [isOnboarded])
 
   const clearPendingSalary = useCallback(() => setPendingSalary(null), [])
-  useCaptureLink(isReady && isOnboarded && !locked) // iPhone share-sheet Shortcut links
+  useCaptureLink(isReady && isOnboarded && !locked && !away) // iPhone share-sheet Shortcut links
   usePendingCaptures(isReady && isOnboarded && !locked) // iPhone background action queue
 
   const ctx = useMemo(

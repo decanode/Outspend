@@ -11,6 +11,14 @@ import { UNASSIGNED, DEFAULT_FILTERS, signedSpend } from './LedgerFilter'
 import { isForeignCurrency, dateLocale } from '../regions'
 import { dayLabel, startOfDay, SOURCE_LABELS } from '../utils/format'
 
+/** Where the old 'Analytics' route leads: Activity > Insights, with All charts open when asked. */
+export const insightsLinkParams = (params, token) =>
+  ({ view: 'insights', token, charts: !!(params && params.charts) })
+
+/** The link that should open All charts, until the user picks a view themselves (viewPickToken). */
+export const chartsLinkToken = (params, viewPickToken) =>
+  (params.charts && params.token && params.token !== viewPickToken ? params.token : null)
+
 // Index into the theme's nine chart colors. Slot 5 is the grey one.
 const CHART_SLOTS = {
   Housing: 0, 'Food & Dining': 1, Entertainment: 2, Transport: 3, Shopping: 4,
@@ -104,11 +112,13 @@ export const daySections = (txs, limit, now = Date.now()) => {
 /** All of your part of this row is passing through (N10), so none of it counts. */
 const allPassing = (t) => passedOf(t) > 0 && !(countedAmount(t) > 0)
 
-export const rowKind = (t) => (isCashMove(t) ? 'cash' : allPassing(t) || isTransfer(t) || effectiveKind(t) === KIND.INVEST ? 'transfer' : 'normal')
+const NOT_COUNTED = [KIND.INVEST, KIND.LOAN_IN]
+export const rowKind = (t) => (isCashMove(t) ? 'cash' : allPassing(t) || isTransfer(t) || NOT_COUNTED.includes(effectiveKind(t)) ? 'transfer' : 'normal')
 
 export const rowSubtitle = (t) => {
   const kind = rowKind(t)
   let away = effectiveKind(t) === KIND.INVEST ? 'Investment, not spending' : 'Transfer, not spending'
+  if (effectiveKind(t) === KIND.LOAN_IN) away = 'Loan received, not income'
   if (gainOf(t) > 0) away = `Investment, ${formatMoney(gainOf(t))} profit counted as income`
   if (allPassing(t)) away = 'Passing through, not counted'
   const parts = [kind === 'cash' ? 'Cash to pocket, not spending' : kind === 'transfer' ? away : t.category ? categoryLabel(t.category) : UNCATEGORIZED]

@@ -15,6 +15,10 @@ const records = () => col('pass_records')
 const legsCol = () => col('pass_legs')
 const txsCol = () => col('transactions')
 
+/** N19: a payment linked to one of the user's own loans is not also passing through. */
+const isLoanPayment = async (txId) =>
+  (await col('loan_payments').query().fetch()).some(p => p.transaction_id === txId)
+
 export const observePassRecords = () => watch(records().query())
 export const observePassLegs = () => watch(legsCol().query())
 
@@ -190,6 +194,7 @@ export const addLeg = (recordId, { role, transactionId = null, principal = 0, ex
       const tx = state.txs.find(t => t.id === transactionId)
       const problem = linkProblem(tx, role)
       if (problem) return fail(problem)
+      if (await isLoanPayment(transactionId)) return fail('loan_payment')
       if (total > availableToLink(transactionId, state.legs, state.txs, role) + 0.0005) return fail('too_big')
     }
     const base = {
@@ -244,6 +249,7 @@ export const replaceHandLeg = (legId, transactionId) => withLeg(legId, async (mo
   if (!model.is_hand) return fail('missing')
   const match = handMatches(state.legs, state.txs).find(m => m.legId === legId && m.t.id === transactionId)
   if (!match) return fail('no_match')
+  if (await isLoanPayment(transactionId)) return fail('loan_payment')
   const mirror = state.txModels.find(t => t.id === model.mirror_id)
   await database.batch(
     model.prepareUpdate(l => {

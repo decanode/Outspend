@@ -3,6 +3,48 @@ import { schemaMigrations, addColumns, createTable } from '@nozbe/watermelondb/S
 export default schemaMigrations({
   migrations: [
     {
+      toVersion: 9,
+      steps: [
+        addColumns({
+          table: 'subscriptions',
+          columns: [
+            { name: 'cancelled_at', type: 'number', isOptional: true },
+            { name: 'trial_end', type: 'number', isOptional: true },
+            { name: 'checked_at', type: 'number', isOptional: true },
+          ],
+        }),
+        createTable({
+          name: 'loans',
+          columns: [
+            { name: 'lender', type: 'string' },
+            { name: 'borrowed', type: 'number', isOptional: true },
+            { name: 'emi_amount', type: 'number', isOptional: true },
+            { name: 'due_day', type: 'number', isOptional: true },
+            { name: 'end_date', type: 'number', isOptional: true },
+            { name: 'subscription_id', type: 'string', isOptional: true },
+            { name: 'card_id', type: 'string', isOptional: true },
+            { name: 'in_card_dues', type: 'boolean', isOptional: true },
+            { name: 'owed_amount', type: 'number', isOptional: true },
+            { name: 'owed_at', type: 'number', isOptional: true },
+            { name: 'remind', type: 'boolean', isOptional: true },
+            { name: 'closed_at', type: 'number', isOptional: true },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+        createTable({
+          name: 'loan_payments',
+          columns: [
+            { name: 'loan_id', type: 'string', isIndexed: true },
+            { name: 'transaction_id', type: 'string' },
+            { name: 'principal', type: 'number', isOptional: true },
+            { name: 'interest', type: 'number', isOptional: true },
+            { name: 'fee', type: 'number', isOptional: true },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
+    {
       toVersion: 8,
       steps: [
         addColumns({

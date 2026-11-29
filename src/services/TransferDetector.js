@@ -3,7 +3,6 @@
 const TRANSFER_TEXT = [
   /\bpayment\b.{0,40}\breceived\b.{0,40}\b(?:card|cc)\b/i,
   /\b(?:card|cc)\b.{0,40}\bpayment\b.{0,40}\breceived\b/i,
-  /\bthank you for (?:your )?payment\b/i,
   /\b(?:self|own)[- ]?(?:account\s+)?transfer\b/i,
   /\bto self\b|\bown account\b/i,
   /\bcred\.club\b|@cred\b/i,
@@ -43,8 +42,20 @@ const namesCardBill = (text) =>
   !CARD_PURCHASE.some(re => re.test(text)) &&
   text.split(SENTENCE_END).some(s => BILL_PHRASE.test(s) && !BILL_FOOTER.test(s))
 
+// "Thank you for your payment" is also on shop receipts. It means a card bill only when the same
+// message says the money went to your card.
+const THANKS = /\bthank you for (?:your )?payment\b/i
+const TO_YOUR_CARD = /\b(?:towards|to|for|into)\s+(?:your|ur)\s+(?:(?!(?:payment|debit|gift|loyalty|prepaid|metro|travel|sim|using|via|with|by|at|from|on)\b)[\w&-]+\s+){0,3}?(?:credit\s*card|card|cc)\b/i
+// "on your card" is also how a purchase is worded, so it needs a credit card or a card number, and no shop ("at").
+const ON_YOUR_CARD = /\b(?:on|against)\s+(?:your|ur)\s+(?:(?!(?:debit|gift|loyalty|prepaid|metro|travel|sim)\b)[\w&-]+\s+){0,3}?(?:credit\s*card\b|card\s+(?:ending\b|(?:no\.?\s*)?[x*]*\d{3,}))/i
+
+const thanksForCardBill = (text) =>
+  THANKS.test(text) && !PURCHASE_TEXT.test(text) &&
+  text.split(SENTENCE_END).some(s =>
+    !BILL_FOOTER.test(s) && (TO_YOUR_CARD.test(s) || (ON_YOUR_CARD.test(s) && !/\bat\b/i.test(text))))
+
 export const looksLikeTransfer = (text) =>
-  !!text && (isCardPaymentText(text) || namesCardBill(text) || TRANSFER_TEXT.some(re => re.test(text)))
+  !!text && (isCardPaymentText(text) || namesCardBill(text) || thanksForCardBill(text) || TRANSFER_TEXT.some(re => re.test(text)))
 
 const owner = (t) => t.account_id || t.card_id || null
 

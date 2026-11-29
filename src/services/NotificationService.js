@@ -13,6 +13,8 @@ import { getSettings, updateSettings } from './Settings'
 import { nameTransactionById } from '../data/naming'
 import { fetchPassSummaries } from '../data/pass'
 import { passReminders, REMINDER_PREFIX } from './PassThrough'
+import { planReminders, PLAN_REMINDER_PREFIXES } from './PlanState'
+import { fetchLoans } from '../data/loans'
 import { categoryLabel } from '../constants/categories'
 
 const CHANNEL_ID = 'reminders'
@@ -182,6 +184,24 @@ export const refreshPassReminders = async () => {
   return wanted.length
 }
 
+/** The same for free-trial and loan due reminders (N19, N20). Safe to call repeatedly. */
+export const refreshPlanReminders = async () => {
+  const wanted = planReminders((await fetchSubscriptions()).map(toPlain), await fetchLoans())
+  for (const old of await Notifications.getAllScheduledNotificationsAsync()) {
+    if (PLAN_REMINDER_PREFIXES.some(p => old.identifier.startsWith(p))) await cancelById(old.identifier)
+  }
+  if (!wanted.length || !(await Notifications.getPermissionsAsync()).granted) return 0
+  await ensureNotificationSetup()
+  for (const r of wanted) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: r.id,
+      content: { title: r.title, body: r.body },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(r.at), channelId: CHANNEL_ID },
+    })
+  }
+  return wanted.length
+}
+
 /**
  * Roll lapsed billing dates forward, reschedule every reminder and re-check card limits.
  * Called on app start, after sync, and whenever subscriptions change.
@@ -198,6 +218,7 @@ export const refreshReminders = async () => {
   if (perm.granted) await checkCardLimits()
   if (perm.granted) await checkSalaryArrived().catch(e => console.error('Salary check failed', e))
   await refreshPassReminders().catch(e => console.error('Passing-through reminders failed', e))
+  await refreshPlanReminders().catch(e => console.error('Trial and loan reminders failed', e))
 }
 
 /**

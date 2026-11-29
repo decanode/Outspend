@@ -193,7 +193,7 @@ describe('round 2 data layer', () => {
     expect(await setSplits(tx, [{ person: 'Anil', amount: 2000 }])).toBe(false) // does not fit
     expect(tx.my_share).toBe(400)
 
-    expect(await settlePerson(' anil ')).toBe(1)
+    expect((await settlePerson(' anil ')).before).toHaveLength(1)
     // re-splitting keeps what is already settled out of your share
     expect(await setSplits(tx, [{ person: 'Riya', amount: 300 }])).toBe(true)
     expect(tx.my_share).toBe(400)

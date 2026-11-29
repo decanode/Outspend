@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { Animated } from 'react-native'
 import useReduceMotion from './useReduceMotion'
 
-/** A number that glides to `target` (from 0 on mount). With reduce motion on it is just `target`. */
-export default function useEased(target, duration = 500) {
+/** A number that glides to `target` (from `initial` on mount). With reduce motion on it is just `target`. */
+export default function useEased(target, duration = 500, initial = 0) {
   const reduceMotion = useReduceMotion()
-  const [anim] = useState(() => new Animated.Value(0))
-  const [value, setValue] = useState(0)
+  const [anim] = useState(() => new Animated.Value(initial))
+  const [value, setValue] = useState(initial)
   useEffect(() => {
     if (reduceMotion) {
       anim.setValue(target)

@@ -30,6 +30,14 @@ export const potLine = (result) => {
   return `${money} You are on track.`
 }
 
+/** N18: how full the pot is, in words. Rounds down, so it says 100% only when truly full. */
+export const potShare = (result) => {
+  const fill = result.pot.fill
+  const percent = Math.floor(fill * 100 + 1e-9)
+  if (fill > 0 && percent < 1) return 'Less than 1% of your pot left'
+  return `${percent}% of your pot left`
+}
+
 /** Shown instead of the pot when there is nothing to measure against. */
 export const budgetInvite = (result, salarySource) => {
   if (result.reason === 'only_category_budgets') {

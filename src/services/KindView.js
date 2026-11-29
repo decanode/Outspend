@@ -13,6 +13,7 @@ const CHOICES = {
   [KIND.CASH]: ['Cash withdrawal', 'Goes to your cash pocket. Not spending'],
   [KIND.LOAN]: ['Loan or EMI payment', 'Counted in spending, and also shown on its own'],
   [KIND.REFUND]: ['Money back for a purchase', 'Takes the amount off your spending'],
+  [KIND.LOAN_IN]: ['Loan received', 'Money you borrowed. Not income or spending'],
 }
 
 export const kindLabel = (kind) => (CHOICES[kind] ? CHOICES[kind][0] : 'Spending')

@@ -53,6 +53,6 @@ test('pot level is clamped and long amounts shrink', () => {
   expect(liquidPath(0)).toBeNull()
   expect(liquidPath(1)).toContain('M0 66')
   expect(liquidPath(0.5)).toContain('M0 136')
-  expect(valueFontSize('$640')).toBe(56)
+  expect(valueFontSize('$640')).toBe(48)
   expect(valueFontSize('$1,23,45,678')).toBeLessThan(40)
 })

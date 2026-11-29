@@ -88,6 +88,7 @@ const rowOf = (sub, now) => {
   const state = !sub.is_active ? 'Paused, no reminder'
     : `Next ${formatDate(due)}, ${yearly ? 'yearly' : 'monthly'}. Reminder 3 days before`
   const notes = [
+    sub.is_active && sub.trial_end >= startOfDay(now) ? `Free trial ends ${formatDate(sub.trial_end)}` : null,
     yearly ? `${formatMoney(Math.round(monthlyAmount(sub)))} a month` : null,
     cardBill ? 'Card bill: not added to the monthly cost' : null,
   ].filter(Boolean)
@@ -98,7 +99,16 @@ const rowOf = (sub, now) => {
  * The "Every month" section. suggestions: found, not tracked, not dismissed (with groups applied).
  * groups: tracked item id -> group, for items whose group comes from their first payment.
  */
-export const everyMonthView = ({ subs, suggestions = [], planGroups = {}, groups = {}, now = Date.now() }) => {
+export const everyMonthView = ({ subs: all, suggestions = [], planGroups = {}, groups = {}, charged = {}, now = Date.now() }) => {
+  // Cancelled items (N20) are history: outside the lists and costs. One that charged again comes first.
+  const subs = all.filter(s => !s.cancelled_at)
+  const cancelled = all.filter(s => s.cancelled_at).map(s => {
+    const again = charged[s.id]
+    return {
+      id: s.id, name: s.name, amountText: formatMoney(s.amount), chargedAgain: !!again,
+      subtitle: again ? `Charged again: ${formatMoney(again.amount)} on ${formatDate(again.at)}` : `Cancelled ${formatDate(s.cancelled_at)}`,
+    }
+  }).sort((a, b) => b.chargedAgain - a.chargedAgain || a.name.localeCompare(b.name))
   const sections = GROUP_IDS.map(id => {
     const mine = subs.filter(s => (chosen(planGroups, s.id) || groups[s.id] || groupOf(s, planGroups)) === id)
     const rows = mine.map(s => rowOf(s, now))
@@ -110,6 +120,7 @@ export const everyMonthView = ({ subs, suggestions = [], planGroups = {}, groups
       title: GROUP_TITLES[id],
       monthly,
       monthlyText: `${formatMoney(Math.round(monthly))} a month`,
+      yearlyText: `${formatMoney(Math.round(monthly * 12))} a year`,
       yearlyNote: counted.some(s => s.billing_cycle === 'YEARLY') ? 'Includes yearly ones, shown per month.' : null,
       rows,
       found: suggestions.filter(s => s.group === id),
@@ -122,7 +133,9 @@ export const everyMonthView = ({ subs, suggestions = [], planGroups = {}, groups
     next: upcoming ? `Next: ${upcoming.name}, ${upcoming.amountText} on ${formatDate(upcoming.due)}` : null,
     newCount: suggestions.length,
     newText: suggestions.length ? `${plural(suggestions.length, 'new item')} found` : null,
-    empty: !subs.length && !suggestions.length,
+    yearlyTotal: sections.reduce((sum, s) => sum + s.monthly, 0) * 12,
+    cancelled,
+    empty: !all.length && !suggestions.length,
   }
 }
 

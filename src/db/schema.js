@@ -1,8 +1,39 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 8,
+  version: 9,
   tables: [
+    tableSchema({
+      // N19 the user's own borrowing. See services/Loans.js. Money passed on stays in pass_records.
+      name: 'loans',
+      columns: [
+        { name: 'lender', type: 'string' },
+        { name: 'borrowed', type: 'number', isOptional: true },
+        { name: 'emi_amount', type: 'number', isOptional: true },
+        { name: 'due_day', type: 'number', isOptional: true }, // day of month
+        { name: 'end_date', type: 'number', isOptional: true },
+        { name: 'subscription_id', type: 'string', isOptional: true }, // tracked EMI
+        { name: 'card_id', type: 'string', isOptional: true },
+        { name: 'in_card_dues', type: 'boolean', isOptional: true }, // null = yes, when a card is linked
+        { name: 'owed_amount', type: 'number', isOptional: true }, // the lender's statement figure (null = not known)
+        { name: 'owed_at', type: 'number', isOptional: true }, // the date of that figure
+        { name: 'remind', type: 'boolean', isOptional: true },
+        { name: 'closed_at', type: 'number', isOptional: true },
+        { name: 'created_at', type: 'number' },
+      ]
+    }),
+    tableSchema({
+      // Payments the user linked to a loan. A null part is not known, never zero.
+      name: 'loan_payments',
+      columns: [
+        { name: 'loan_id', type: 'string', isIndexed: true },
+        { name: 'transaction_id', type: 'string' },
+        { name: 'principal', type: 'number', isOptional: true },
+        { name: 'interest', type: 'number', isOptional: true },
+        { name: 'fee', type: 'number', isOptional: true },
+        { name: 'created_at', type: 'number' },
+      ]
+    }),
     tableSchema({
       // N10 money passing through. See services/PassThrough.js.
       name: 'pass_records',
@@ -122,6 +153,9 @@ export default appSchema({
         { name: 'is_active', type: 'boolean' },
         { name: 'detected_from_tx_id', type: 'string', isOptional: true },
         { name: 'notification_id', type: 'string', isOptional: true },
+        { name: 'cancelled_at', type: 'number', isOptional: true }, // N20: marked cancelled; kept as history
+        { name: 'trial_end', type: 'number', isOptional: true },
+        { name: 'checked_at', type: 'number', isOptional: true }, // "Still using it?" last answered or dismissed
       ]
     }),
     tableSchema({

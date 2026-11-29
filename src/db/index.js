@@ -15,6 +15,8 @@ import Split from './models/Split'
 import Category from './models/Category'
 import PassRecord from './models/PassRecord'
 import PassLeg from './models/PassLeg'
+import Loan from './models/Loan'
+import LoanPayment from './models/LoanPayment'
 
 const adapter = new SQLiteAdapter({
   schema,
@@ -41,6 +43,8 @@ export const database = new Database({
     Split,
     Category,
     PassRecord,
-    PassLeg
+    PassLeg,
+    Loan,
+    LoanPayment
   ],
 })

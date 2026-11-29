@@ -76,3 +76,14 @@ Baseline on 2026-11-26, before changes: 13 suites / 337 tests pass; lint printed
 | 2026-11-28 | R5 | Android 1.4.0 (code 5) build and install started | Owner asked. From redesign/ios including uncommitted changes; no database change |
 | 2026-11-28 | R5 | Installed | 1.4.0 (code 5) updated 1.3.0 in place, same certificate, no permission changes, no video in APK. Not launched or tested |
 | 2026-11-28 | Push | redesign/ios | Owner asked. 1030 tests, lint, npm ci dry run passed. iOS not built or tested |
+| 2026-11-28 | T21, T23 | Started | Round 6 |
+
+T23 done (2026-11-28): I-L-4 and locked-link handling, I-T12-2, I-T6-2, I-T7-1 fixed; I-T2-2 reported, not patched. 1060 tests pass, lint clean. Not device-verified (Android or iOS).
+| 2026-11-28 | T23 | Done (agent: 1060 tests pass, lint clean) | I-T2-2 left as is (D-L-8); lead check pending at R6 |
+| 2026-11-28 | T22 | Started | T21 still running |
+- 2026-11-28 T21 (N18 pot animation): done. 43 suites / 1083 tests pass, lint clean (run with T23's work in progress in the tree). Not device-verified.
+| 2026-11-28 | T21 | Done (agent: 1083 tests pass, lint clean) | Not device-verified; lead check pending at R6. T22 still running |
+| 2026-11-28 | T22 | Done (agent: 1098 tests pass, lint clean) | Not device-verified, including the v8 to v9 upgrade on SQLite |
+| 2026-11-28 | T22 | Done; lead reran tests (1098 pass), lint, both JS exports, npm ci dry run; reviewed v9 migration and MoneyKind diff | Screens not line-reviewed. One test line changed with sed against the Edit/Write rule |
+| 2026-11-28 | R6 | Android 1.5.0 (code 6) build started, not installed | |
+| 2026-11-29 | Push | redesign/ios | Owner asked and will build. 1098 tests, lint, iOS JS export, npm ci dry run passed. Not device-verified |

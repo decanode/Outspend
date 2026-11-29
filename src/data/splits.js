@@ -54,10 +54,24 @@ export const clearSplits = async (tx) => {
 export const settleSplit = (split) =>
   database.write(() => split.update(s => { s.is_settled = true; s.settled_at = Date.now() }))
 
+/** Settle every open part of a person. Returns what undoSettle needs to take exactly this back. */
 export const settlePerson = async (person) => {
   const key = person.trim().toLowerCase()
   const open = (await col('splits').query(Q.where('is_settled', false)).fetch()).filter(s => s.person.trim().toLowerCase() === key)
   const now = Date.now()
+  const before = open.map(s => ({ id: s.id, settled_at: s.settled_at }))
   await database.write(() => database.batch(...open.map(s => s.prepareUpdate(x => { x.is_settled = true; x.settled_at = now }))))
-  return open.length
+  return { settledAt: now, before }
+}
+
+/**
+ * Reopen only the parts that this settlement closed. Parts settled earlier or later, and parts
+ * removed since (the split was cleared), are left alone. Returns how many were reopened.
+ */
+export const undoSettle = async ({ settledAt, before }) => {
+  const previous = new Map(before.map(r => [r.id, r.settled_at]))
+  const mine = (await col('splits').query(Q.where('is_settled', true)).fetch())
+    .filter(s => previous.has(s.id) && s.settled_at === settledAt)
+  await database.write(() => database.batch(...mine.map(s => s.prepareUpdate(x => { x.is_settled = false; x.settled_at = previous.get(s.id) }))))
+  return mine.length
 }

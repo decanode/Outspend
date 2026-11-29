@@ -3,7 +3,7 @@ import { Text, View } from 'react-native'
 import { Sheet, Field, Button, Chip, DateField } from './ui'
 import { currencySymbolFor } from '../regions'
 import { useTheme } from '../theme/ThemeContext'
-import { parseAmount, parseSignedAmount, toDateInput } from '../utils/format'
+import { parseAmount, parseSignedAmount, toDateInput, parseDateInput } from '../utils/format'
 import { fieldAmount } from '../services/EntryInput'
 import { pickedBillingDate } from '../services/SubscriptionDetector'
 
@@ -99,6 +99,8 @@ function SubscriptionFormBody({ visible, onClose, onSave, subscription, group: i
   const [amount, setAmount] = useState(subscription ? fieldAmount(subscription.amount) : '')
   const [cycle, setCycle] = useState(subscription ? subscription.billing_cycle : 'MONTHLY')
   const [date, setDate] = useState(() => toDateInput(subscription ? subscription.next_billing_date : Date.now() + 30 * 86400000))
+  const storedTrial = subscription?.trial_end || null
+  const [trial, setTrial] = useState(() => (storedTrial ? toDateInput(storedTrial) : ''))
   const [error, setError] = useState('')
 
   const submit = () => {
@@ -107,7 +109,11 @@ function SubscriptionFormBody({ visible, onClose, onSave, subscription, group: i
     if (!name.trim()) return setError('Give it a name.')
     if (!amt) return setError('Enter the amount.')
     if (!when) return setError('Date must be a real date like 2026-11-05.')
-    onSave({ name, amount: amt, billing_cycle: cycle, next_billing_date: when, group })
+    let trialEnd = null
+    if (trial && group === 'SUB') {
+      trialEnd = storedTrial && trial === toDateInput(storedTrial) ? storedTrial : parseDateInput(trial, new Date().setHours(12, 0, 0, 0))
+    }
+    onSave({ name, amount: amt, billing_cycle: cycle, next_billing_date: when, trial_end: trialEnd, group })
   }
 
   return (
@@ -123,6 +129,12 @@ function SubscriptionFormBody({ visible, onClose, onSave, subscription, group: i
         <Chip label="Yearly" selected={cycle === 'YEARLY'} onPress={() => setCycle('YEARLY')} />
       </View>
       <DateField label="Next billing date" value={date} onChange={setDate} style={{ marginBottom: 12 }} />
+      {group === 'SUB' ? (
+        <View style={{ marginBottom: 12 }}>
+          <DateField label="Free trial ends (optional)" value={trial} onChange={setTrial} placeholder="No free trial" />
+          {trial ? <Button title="Remove free trial date" variant="ghost" onPress={() => setTrial('')} /> : null}
+        </View>
+      ) : null}
       <Err text={error} />
       <Button title="Save" onPress={submit} />
       <Button title="Cancel" variant="ghost" onPress={onClose} style={{ marginTop: 4 }} />

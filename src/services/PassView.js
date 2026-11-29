@@ -134,6 +134,8 @@ const PROBLEM_TEXT = {
   direction: 'The linked payment now goes the other way (money in instead of out, or the reverse).',
   cash_move: 'The linked payment is now a cash withdrawal, which only moves your own money.',
   too_big: 'The linked payment is now smaller than the amount used here. Change the amounts or unlink it.',
+  loan_received: 'The linked payment is now marked as a loan you received.',
+  loan_payment: 'This payment is linked to one of your loans.',
 }
 
 export const problemText = (problem) => (problem ? `Not counted. ${PROBLEM_TEXT[problem] || 'This entry needs a look.'}` : null)

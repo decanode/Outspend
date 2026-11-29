@@ -151,3 +151,18 @@ Migrating a screen to the theme (T1 recipe):
 | D13 | 2026-11-27 | Owner | Use the owner's "Add to Outspend" iCloud shortcut as the iPhone entry flow; screenshots of the remaining steps to follow. Background automatic adding reported as not working on iPhone | Lead inspected the shared shortcut: Base64-encode input, open outspend://capture?text=; no web or send actions; it does not use auto=1. Automation instructions removed from the help screen; the native action and queue code are kept |
 | D14 | 2026-11-27 | Owner | Keep wording short; add simple shortcut and automation steps; push so Codemagic can build | Lead also applied the five earlier suggestions in short form. Push is to redesign/ios only. Automation steps are not verified on an iPhone |
 | D15 | 2026-11-28 | Owner | Add the setup video to the iPhone entry flow with little text | Added expo-video (excluded from Android autolinking). The bundled copy blurs the owner's own shortcuts and installed apps (lead, before it ships to others). The recording selects Message, not Content; written steps follow the recording |
+| D16 | 2026-11-28 | Owner | "Complete all the changes for both OS". Lead reads: pot animation with the recommendations, loans, subscription improvements, remove automatic capture links, listed known bugs. Not included: internet permission, paywall/store work, and unproposed later ideas (Can I afford this, detailed privacy page, widget quick add). No push or phone install until the owner is told | Pending items previously proposed |
+
+T23 (2026-11-28): links waiting for unlock are kept in memory only (max 5, repeats once), so no bank text is newly stored on disk. "Thank you for your payment" needs the card named as where the money went. I-T2-2 left unpatched (options in ISSUES.md).
+| D-L-8 | 2026-11-28 | Lead | I-T2-2: keep expo-background-task as it is (it requires a network on Android and iOS); no patching | Live SMS and launch/resume sync do not depend on the daily job; patching a prebuilt library is risky |
+
+## T21: N18 pot animation (2026-11-28)
+- React Native Animated (native driver) for coins, not Reanimated: the app's own code does not use Reanimated directly, and transforms and opacity already run on the UI thread. No new dependency.
+- Payments that arrive while the pot is in view also play (captures often land a moment after the app opens).
+- "Recent enough to play": dated up to 3 days before the last look, within the current period. 10 or more older new rows at once is treated as a history import and stays silent.
+- A salary gets the biggest coins and "Salary arrived" even with a budget; the level then stays, since the budget is what can be spent.
+- The wave moves only while the level moves (no idle animation, saves battery).
+
+## T22 (2026-11-28)
+Small reversible choices for loans and subscription states (details in LOGIC.md "T22"): "Loan received" is not offered for card credits, cash reversals or passing-through rows; card bill payments cannot be linked to a loan; blank principal is never guessed; "Still using it?" needs 180 days of charges and repeats at most every 180 days; no loan reminder while its tracked EMI reminds.
+| D-L-9 | 2026-11-28 | Lead | "Loan received" does not trigger coins-in (it is borrowed money, treated like passing-through and transfers) | Avoid celebrating debt; matches current behaviour |

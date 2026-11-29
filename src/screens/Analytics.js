@@ -21,12 +21,15 @@ import { categoryLabel, UNCATEGORIZED, NO_INCOME_CATEGORY } from '../constants/c
 import Story from './Story'
 
 /** transactions: all non-deleted rows (history is needed for comparisons and leaks). */
-const Insights = ({ transactions, budgets, subscriptions, now }) => {
+const Insights = ({ transactions, budgets, subscriptions, now, chartsToken = null }) => {
   const styles = useStyles()
   const { colors } = useTheme()
   const [mode, setMode] = useState('MONTH')
   const [offset, setOffset] = useState(0) // how many periods back from the current one
-  const [chartsOpen, setChartsOpen] = useState(false)
+  // A new chartsToken (a link asking for All charts) opens them; the user's own choice then wins.
+  const [chartsPick, setChartsPick] = useState({ token: null, open: false })
+  const chartsOpen = chartsPick.token === chartsToken ? chartsPick.open : chartsToken !== null
+  const setChartsOpen = (open) => setChartsPick({ token: chartsToken, open })
   const [storyOpen, setStoryOpen] = useState(false)
 
   const plain = useMemo(() => transactions.map(toPlain), [transactions])

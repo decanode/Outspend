@@ -55,10 +55,15 @@ const Group = ({ group, onItem, onTrack, onDismiss, onMove }) => {
 }
 
 /** EMIs, subscriptions and regular bills (N16). dismissed: items marked "Not recurring". */
-export default function EveryMonthSection({ view, dismissed, onItem, onAdd, onTrack, onDismiss, onMove, onRestore }) {
+export default function EveryMonthSection({ view, dismissed, using, onItem, onAdd, onTrack, onDismiss, onMove, onRestore, onKeep, onCancel }) {
   const styles = useMoneyStyles()
   const local = useStyles()
+  const { spacing } = useTheme()
   const [showDismissed, setShowDismissed] = useState(false)
+  const [showCancelled, setShowCancelled] = useState(false)
+  const shownCancelled = view.cancelled.filter(c => showCancelled || c.chargedAgain)
+  const hidden = view.cancelled.length - view.cancelled.filter(c => c.chargedAgain).length
+  const button = { marginRight: spacing.sm, marginBottom: spacing.xs }
   const tracked = view.sections.some(s => s.rows.length)
 
   return (
@@ -66,7 +71,8 @@ export default function EveryMonthSection({ view, dismissed, onItem, onAdd, onTr
       {tracked ? (
         <View style={local.summary} accessible>
           <Text style={styles.big}>{formatMoney(Math.round(view.total))} a month</Text>
-          {view.sections.map(s => <Text key={s.id} style={styles.text}>{s.title}: {s.monthlyText}</Text>)}
+          <Text style={styles.text}>{formatMoney(Math.round(view.yearlyTotal))} a year</Text>
+          {view.sections.map(s => <Text key={s.id} style={styles.text}>{s.title}: {s.monthlyText}, {s.yearlyText}</Text>)}
           <Text style={styles.note}>{view.next || 'Nothing is due: every item is paused.'}</Text>
         </View>
       ) : null}
@@ -78,6 +84,22 @@ export default function EveryMonthSection({ view, dismissed, onItem, onAdd, onTr
         </Text>
       ) : null}
       {view.sections.map(s => <Group key={s.id} group={s} onItem={onItem} onTrack={onTrack} onDismiss={onDismiss} onMove={onMove} />)}
+      {using ? (
+        <View style={styles.box}>
+          <Text style={styles.strong}>Still using {using.name}?</Text>
+          <View style={styles.wrap}>
+            <Button title="Yes" variant="primary" style={button} onPress={() => onKeep(using)} accessibilityLabel={`Yes, still using ${using.name}. Hide this question`} />
+            <Button title="Mark cancelled" variant="ghost" style={button} onPress={() => onCancel(using)} accessibilityLabel={`Mark ${using.name} cancelled`} />
+          </View>
+        </View>
+      ) : null}
+      {shownCancelled.map(c => (
+        <ListRow key={c.id} icon={c.chargedAgain ? 'alert-circle-outline' : 'close-circle-outline'} title={c.name} subtitle={c.subtitle} trailing={c.amountText}
+          accessibilityLabel={`${c.name}, cancelled. ${c.subtitle}. Open`} onPress={() => onItem(c.id)} />
+      ))}
+      {hidden ? (
+        <TextButton title={showCancelled ? 'Hide cancelled' : `Cancelled (${hidden})`} onPress={() => setShowCancelled(!showCancelled)} />
+      ) : null}
       <Button title="Add an EMI or subscription" onPress={onAdd} style={styles.gap} />
       {dismissed.length ? (
         <>

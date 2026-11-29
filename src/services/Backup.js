@@ -3,7 +3,7 @@ import { getSettings } from './Settings'
 import { loadCategories } from '../data/categories'
 
 // Tables in restore order. Rows keep their ids so links (refunds, splits, accounts) survive.
-const TABLES = ['transactions', 'merchant_rules', 'credit_cards', 'subscriptions', 'accounts', 'budgets', 'goals', 'splits', 'categories', 'pass_records', 'pass_legs']
+const TABLES = ['transactions', 'merchant_rules', 'credit_cards', 'subscriptions', 'accounts', 'budgets', 'goals', 'splits', 'categories', 'pass_records', 'pass_legs', 'loans', 'loan_payments']
 const SETTINGS_KEYS = ['onboardingStartDate', 'lastImportedTimestamp', 'dismissedSubscriptions', 'planGroups','region', 'currency', 'numberStyle', 'salarySource', 'salaryDismissed', 'alertsAnomaly', 'alertsBudget', 'cashPocketId']
 
 const rowOf = (model) => {

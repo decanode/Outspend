@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { View, Text, ScrollView, TouchableOpacity, AppState, useWindowDimensions, Platform } from 'react-native'
+import { View, Text, ScrollView, TouchableOpacity, Pressable, AppState, useWindowDimensions, Platform } from 'react-native'
+import { useIsFocused } from '@react-navigation/native'
+import usePotMotion from '../components/usePotMotion'
+import PotCoins from '../components/kit/PotCoins'
 import { pasteAndOffer } from '../components/captureFlow'
 import HowToCapture from './HowToCapture'
 import withObservables from '@nozbe/with-observables'
@@ -20,7 +23,7 @@ import { detectSalary } from '../services/Planning'
 import { salaryKey } from '../services/PayCycle'
 import { buildSortQueue, sortSummary } from '../services/SortQueue'
 import {
-  potLine, budgetInvite, flagNotes, workingRows, paydayLine, todaySpends, periodNoun, longDay, clockTime,
+  potLine, potShare, budgetInvite, flagNotes, workingRows, paydayLine, todaySpends, periodNoun, longDay, clockTime,
 } from '../services/TodayText'
 import { peekSettings } from '../services/Settings'
 import { afterChange } from '../services/PostChange'
@@ -74,7 +77,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
   const [requestDelete, undoBar] = useDeleteWithUndo()
   const { bumpPrefs, pendingSalary, clearPendingSalary } = useApp()
 
-  const { now, result, salarySource, payday, candidate, spends, waiting, recurring, hasAny } = useMemo(() => {
+  const { plain, now, result, salarySource, payday, candidate, spends, waiting, recurring, hasAny } = useMemo(() => {
     // A payment saved since the last tick must not look like it is in the future.
     const at = latest(clock)
     const settings = peekSettings()
@@ -83,6 +86,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
     const subs = subscriptions.map(toPlain)
     const found = suggestionsFrom(plain, { existing: subs, dismissed: settings.dismissedSubscriptions, now: at })
     return {
+      plain,
       now: at,
       recurring: recurringCard({ subs, txs: plain, newCount: found.length, now: at }),
       result: safeToSpend({
@@ -113,6 +117,12 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
   const due = dueLines(dueSoon(passing, now))
   const notes = flagNotes(result)
 
+  // N18: coins play only while the pot can actually be seen.
+  const focused = useIsFocused()
+  const covered = sorting || explaining || showHelp || !!selected || !!openRecord || !!pendingSalary
+  const pot = usePotMotion({ visible: focused && !covered, txs: plain, result, salarySource })
+  const potWidth = Math.min(250, width - 64)
+
   let sortTitle = 'Payments to sort'
   if (!waiting.duplicates) sortTitle = waiting.count === 1 ? 'Payment waiting for a name' : 'Payments waiting for a name'
   else if (!waiting.unnamed) sortTitle = waiting.count === 1 ? 'Possible double payment to check' : 'Possible double payments to check'
@@ -127,17 +137,27 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
         }>
           {result.available ? (
             <>
-              <Pot width={Math.min(250, width - 64)} level={result.pot.fill} value={formatMoney(result.safeToday)} caption="safe to spend today"
-                accessibilityLabel={`Money pot. ${formatMoney(result.safeToday)} safe to spend today.`} />
+              {/* Tapping skips the coins. The amount and its spoken label are always the live ones. */}
+              <Pressable style={styles.potTouch} onPress={pot.skip} disabled={!pot.playing} accessible={false}>
+                <Pot width={potWidth} level={pot.level} value={formatMoney(result.safeToday)} caption="safe to spend today"
+                  accessibilityLabel={`Money pot. ${formatMoney(result.safeToday)} safe to spend today. ${potShare(result)}.`} />
+                {pot.playing ? (
+                  <PotCoins key={pot.playing.key} kind={pot.playing.kind} count={pot.playing.coins} label={pot.playing.label} width={potWidth} />
+                ) : null}
+              </Pressable>
               <Text style={styles.heroText}>{potLine(result)}</Text>
+              <Text style={styles.heroShare}>{potShare(result)}</Text>
               <TouchableOpacity style={styles.heroLink} onPress={() => setExplaining(true)} accessibilityRole="button">
                 <Text style={styles.heroLinkText}>How this is worked out</Text>
               </TouchableOpacity>
             </>
           ) : (
             <View style={styles.invite}>
-              <Text style={styles.spent} adjustsFontSizeToFit numberOfLines={1}>{formatMoney(result.spent)}</Text>
-              <Text style={styles.heroText}>spent this {periodNoun(result.period)}</Text>
+              {/* The pot is always there. With no budget or salary it is empty and shows what was spent. */}
+              <View style={styles.potTouch}>
+                <Pot width={potWidth} level={0} value={formatMoney(result.spent)} caption={`spent this ${periodNoun(result.period)}`}
+                  accessibilityLabel={`Empty money pot. ${formatMoney(result.spent)} spent this ${periodNoun(result.period)}.`} />
+              </View>
               <Text style={styles.heroText}>{budgetInvite(result, salarySource)}</Text>
               <TouchableOpacity style={styles.inviteButton} onPress={() => navigation.navigate('Money')} accessibilityRole="button">
                 <Text style={styles.inviteButtonText}>Set a budget</Text>
@@ -227,7 +247,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
 
           <ListRow icon="pie-chart-outline" title="All charts and reports" subtitle="Spending by category, trends and the PDF report"
             trailing={<Ionicons name="chevron-forward-outline" size={20} color={colors.mute} />}
-            onPress={() => navigation.navigate('Analytics')} />
+            onPress={() => navigation.navigate('Analytics', { charts: true })} />
         </View>
       </ScrollView>
 
@@ -259,11 +279,12 @@ const useStyles = makeStyles(({ colors, spacing, radius, type }) => ({
   statusStrip: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.hero },
   heroButton: { width: 48, height: 48, borderRadius: radius.xl, backgroundColor: `${colors.onHero}24`, alignItems: 'center', justifyContent: 'center' },
   heroText: { ...type.body, color: colors.onHero, textAlign: 'center' },
+  potTouch: { alignSelf: 'center', zIndex: 1 },
+  heroShare: { ...type.bodyBold, color: colors.gold, textAlign: 'center' },
   heroNote: { ...type.caption, color: colors.onHero, textAlign: 'center' },
   heroLink: { minHeight: 48, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
   heroLinkText: { ...type.bodyBold, color: colors.onHero, textDecorationLine: 'underline' },
   invite: { alignItems: 'stretch', gap: spacing.sm, paddingTop: spacing.lg },
-  spent: { ...type.display, color: colors.onHero, textAlign: 'center' },
   inviteButton: { minHeight: 48, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: spacing.xxl, borderRadius: radius.xl, backgroundColor: colors.gold, marginTop: spacing.sm },
   inviteButtonText: { ...type.bodyLargeBold, color: colors.onGold },
   body: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.lg },

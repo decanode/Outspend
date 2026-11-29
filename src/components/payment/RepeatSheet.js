@@ -26,7 +26,7 @@ export default function RepeatSheet({ tx, tracked, others, onTrack, onGroup, onC
   if (tracked) {
     body = (
       <>
-        <Text style={styles.text}>Tracked as {tracked.sub.name}, {formatMoney(tracked.sub.amount)}. To edit, pause or delete it, open Money, then Every month.</Text>
+        <Text style={styles.text}>{tracked.sub.cancelled_at ? 'Marked cancelled' : 'Tracked'} as {tracked.sub.name}, {formatMoney(tracked.sub.amount)}. To change it, open Money, then Every month.</Text>
         <SegmentedControl options={GROUPS} value={group} onChange={(value) => { setGroup(value); onGroup(tracked.sub.id, value) }} />
       </>
     )

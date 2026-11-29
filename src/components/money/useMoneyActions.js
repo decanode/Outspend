@@ -4,12 +4,12 @@ import { Alert } from 'react-native'
 import { updateAccount, reconcileAccount, deleteAccount, setCardDue, clearCardDue, recordCardPayment, deleteCard } from '../../data/accounts'
 import { adjustCashPocket, undoCashAdjustment, recordCashWithdrawal, assignWithdrawalSource, applyAtmHistory, undoAtmHistory, setCashPocket } from '../../data/cash'
 import { acceptStatedBalance, undoAcceptedBalance } from '../../data/balances'
-import { createSubscription, updateSubscription, deleteSubscription, trackRecurring, setPlanGroup, dismissSuggestionKey, restoreSuggestion } from '../../data/subscriptions'
+import { createSubscription, updateSubscription, deleteSubscription, trackRecurring, setPlanGroup, dismissSuggestionKey, restoreSuggestion, cancelPlan, resumePlan } from '../../data/subscriptions'
 import { deleteBudget } from '../../data/budgets'
 import { updateGoal, addToGoal, deleteGoal } from '../../data/goals'
-import { settlePerson } from '../../data/splits'
+import { settlePerson, undoSettle } from '../../data/splits'
 import { softDeleteTransaction } from '../../data/transactions'
-import { scheduleSubscriptionReminder, cancelSubscriptionReminder, initNotifications } from '../../services/NotificationService'
+import { scheduleSubscriptionReminder, cancelSubscriptionReminder, initNotifications, refreshPlanReminders } from '../../services/NotificationService'
 import { getSettings } from '../../services/Settings'
 import { afterChange } from '../../services/PostChange'
 import { signedMoney } from '../../services/MoneyView'
@@ -159,6 +159,7 @@ export default function useMoneyActions({ close, reload }) {
   const removeSubscription = (sub) => confirmDelete('Delete subscription?', async () => {
     await cancelSubscriptionReminder(sub)
     await deleteSubscription(sub)
+    await refreshPlanReminders()
   })
   const removeBudget = (budget) => confirmDelete('Delete budget?', async () => { await deleteBudget(budget); await refresh() }, 'This cannot be undone.')
   const removeGoal = (goal) => confirmDelete('Delete goal?', () => deleteGoal(goal), 'This cannot be undone.')
@@ -171,12 +172,46 @@ export default function useMoneyActions({ close, reload }) {
   })
 
   const settle = (p) =>
-    confirm(`Settle with ${p.person}?`, `Mark ${p.amountText} (${p.countText}) as received.`, 'Mark settled', async () => { await settlePerson(p.person); buzz() })
+    confirm(`Settle with ${p.person}?`, `Mark ${p.amountText} (${p.countText}) as received.`, 'Mark settled', async () => {
+      const record = await settlePerson(p.person)
+      buzz()
+      reload()
+      offerUndo(`${p.person} settled`, () => undoSettle(record))
+    })
 
   const toggleSubscription = (sub) => run(async () => {
-    await updateSubscription(sub, { is_active: !sub.is_active })
+    if (sub.is_active) await updateSubscription(sub, { is_active: false })
+    else await resumePlan(sub)
     await scheduleSubscriptionReminder(sub)
+    await refreshPlanReminders()
+    reload()
   })
+
+  const markCancelled = (sub) =>
+    confirm(`Mark ${sub.name} cancelled?`, 'This does not cancel it with the company. Reminders and money set aside for it stop. It is kept as history.', 'Mark cancelled', async () => {
+      await cancelPlan(sub)
+      await scheduleSubscriptionReminder(sub)
+      await refreshPlanReminders()
+      await refresh()
+      finish(`${sub.name} marked cancelled`, async () => {
+        await resumePlan(sub)
+        await scheduleSubscriptionReminder(sub)
+        await refreshPlanReminders()
+      })
+    })
+
+  /** "Still using it?" answered: not asked again for six months. */
+  const keepUsing = (sub) => run(async () => {
+    await updateSubscription(sub, { checked_at: Date.now() })
+    reload()
+  })
+
+  /** After a loan is saved or changed: its reminder needs permission and a fresh schedule. */
+  const loanChanged = async (wantsReminder) => {
+    if (wantsReminder) await initNotifications()
+    await refreshPlanReminders().catch(e => console.error('Reminders not updated', e))
+    reload()
+  }
 
   const saveSubscription = (editing, { group, ...values }) => run(async () => {
     let sub = editing
@@ -188,6 +223,7 @@ export default function useMoneyActions({ close, reload }) {
     }
     await setPlanGroup(sub.id, group)
     await withReminder(sub)
+    await refreshPlanReminders()
     buzz()
     reload()
   })
@@ -217,6 +253,6 @@ export default function useMoneyActions({ close, reload }) {
     undoState, dismissUndo, undoLast, run, refresh,
     adjust, confirmCount, acceptBankFigure, choosePocket, saveWithdrawal, assignSource, applyAtm, undoAtm,
     setDue, backToEstimate, cardPayment, removeAccount, removeCard, removeSubscription, removeBudget, removeGoal,
-    goalMoney, settle, toggleSubscription, saveSubscription, trackSuggestion, dismissSuggestion, restoreDismissed, changeGroup,
+    goalMoney, settle, markCancelled, keepUsing, loanChanged, toggleSubscription,saveSubscription, trackSuggestion, dismissSuggestion, restoreDismissed, changeGroup,
   }
 }

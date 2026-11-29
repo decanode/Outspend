@@ -29,7 +29,8 @@ export const DEFAULT_SETTINGS = {
   budgetAlerts: {}, // `${periodStart}:${budgetId}` -> level already notified
   themePreference: 'system', // 'system' | 'light' | 'dark'
   haptics: true, // a light vibration after saving, sorting, deleting and settling
-  captureLog: [], // iPhone: what happened to the last automation messages (services/CaptureStatus). Not backed up.
+  potSeen: null, // N18: the pot as last looked at (services/PotMotion), so a change animates once. Not backed up.
+  captureLog: [],// iPhone: what happened to the last automation messages (services/CaptureStatus). Not backed up.
 }
 
 let cache = null

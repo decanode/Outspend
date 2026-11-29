@@ -250,7 +250,7 @@ function TransactionDetail({ transaction: tx, onClose, onDelete }) {
   const name = tx.merchant && tx.merchant !== UNKNOWN_VENDOR ? tx.merchant : null
   const canNotMine = !tx.is_deleted && !linkProblem(plain, rolesFor(tx.type)[0])
   const plan = paymentPlan(plain, subs, peekSettings().planGroups)
-  const planValue = plan?.tracked ? `${GROUP_CHOICES[plan.tracked.group]}, tracked` : null
+  const planValue = plan?.tracked ? `${GROUP_CHOICES[plan.tracked.group]}, ${plan.tracked.sub.cancelled_at ? 'cancelled' : 'tracked'}` : null
 
   const track = async (item) => {
     try {

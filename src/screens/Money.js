@@ -41,8 +41,13 @@ import usePassWrite from '../components/pass/usePassWrite'
 import { observePassRecords, observePassLegs, fetchPassSummaries, createRecord } from '../data/pass'
 import { heldNote } from '../services/PassView'
 import { uniqueToken } from '../utils/format'
+import { observeLoans, observeLoanPayments, fetchLoans, fetchLoanPayments } from '../data/loans'
+import { loansSummary } from '../services/Loans'
+import { chargedAgain, stillUsing } from '../services/PlanState'
+import LoansSection from '../components/money/LoansSection'
+import { LoanForm, LoanSheet } from '../components/money/LoanSheets'
 
-const NOTHING_LOADED = { at: 0, pocketId: null, checks: [], suggestions: [], dismissed: [], planGroups: {}, groups: {}, passing: [], atm: { candidates: [], applied: [] } }
+const NOTHING_LOADED = { at: 0, pocketId: null, checks: [], suggestions: [], dismissed: [], planGroups: {}, groups: {}, passing: [], loans: [], loanLinks: [], loanTxs: [], charged: {}, using: null, atm: { candidates: [], applied: [] } }
 
 const loadUnobserved = async () => {
   const [settings, checks, txs, subs, candidates, applied, passing] = await Promise.all([
@@ -51,6 +56,11 @@ const loadUnobserved = async () => {
   ])
   const plainTxs = txs.map(toPlain)
   const plainSubs = subs.map(toPlain)
+  const [loans, loanLinks] = await Promise.all([fetchLoans(), fetchLoanPayments()])
+  // Loans also need hidden rows: a merged double stands for the payment that was kept.
+  const loanTxs = loans.length ? (await col('transactions').query().fetch()).map(toPlain) : plainTxs
+  const groups = trackedGroups(plainSubs, settings.planGroups, plainTxs)
+  const chosenGroups = Object.fromEntries(plainSubs.map(s => [s.id, settings.planGroups[s.id] || groups[s.id]]))
   const found = withGroups(suggestionsFrom(plainTxs, { existing: plainSubs }), settings.planGroups)
   const dismissedKeys = settings.dismissedSubscriptions
   return {
@@ -61,12 +71,17 @@ const loadUnobserved = async () => {
     suggestions: found.filter(s => !isDismissed(s, dismissedKeys)),
     dismissed: found.filter(s => isDismissed(s, dismissedKeys)),
     planGroups: settings.planGroups,
-    groups: trackedGroups(plainSubs, settings.planGroups, plainTxs),
+    groups,
+    loans,
+    loanLinks,
+    loanTxs,
+    charged: chargedAgain(plainSubs, plainTxs),
+    using: stillUsing(plainSubs, plainTxs, chosenGroups)?.id || null,
     atm: { candidates: candidates.map(c => ({ ...c, tx: toPlain(c.tx) })), applied: applied.map(toPlain) },
   }
 }
 
-const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movements, recent, foreign, passRecords, passLegs, navigation }) => {
+const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movements, recent, foreign, passRecords, passLegs, loanRows, loanPaymentRows, navigation }) => {
   const styles = useStyles()
   const { colors } = useTheme()
   // One sheet or form at a time: null | { kind, id? }
@@ -83,7 +98,10 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
     let alive = true
     loadUnobserved().then(next => { if (alive) setLoaded(next) }).catch(e => console.error('Money load failed', e))
     return () => { alive = false }
-  }, [accounts, cards, subscriptions, movements, recent, passRecords, passLegs, tick])
+  }, [accounts, cards, subscriptions, movements, recent, passRecords, passLegs, loanRows, loanPaymentRows, tick])
+  const loans = useMemo(() => loansSummary({
+    loans: loaded.loans, payments: loaded.loanLinks, txs: loaded.loanTxs, cards: cards.map(toPlain),
+  }), [cards, loaded])
   const writePass = usePassWrite(reload)
 
   const summary = useMemo(() => moneySummary({
@@ -105,7 +123,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
   const owed = useMemo(() => owedView(splits.map(toPlain), foreign.map(toPlain)), [splits, foreign])
   const subRows = useMemo(() => subscriptions.map(toPlain), [subscriptions])
   const monthly = useMemo(() => everyMonthView({
-    subs: subRows, suggestions: loaded.suggestions, planGroups: loaded.planGroups, groups: loaded.groups,
+    subs: subRows, suggestions: loaded.suggestions, planGroups: loaded.planGroups, groups: loaded.groups, charged: loaded.charged,
     now: Math.max(loaded.at, new Date().getTime()),
   }), [subRows, loaded])
   const groupFor = (id) => monthly.sections.find(s => s.rows.some(r => r.id === id))?.id
@@ -128,6 +146,11 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
   const budgetEdit = find(budgets, 'budgetForm')
   const goalEdit = find(goals, 'goalForm')
   const moneyGoal = find(goals, 'goalMoney')
+  const loanView = find(loans.views, 'loan')
+  const loanEdit = find(loaded.loans, 'loanForm')
+  const again = subscription ? monthly.cancelled.find(c => c.id === subscription.id && c.chargedAgain) : null
+  // Hidden as soon as it is answered, before the next reload.
+  const usingSub = subRows.find(s => s.id === loaded.using && s.is_active) || null
   const model = (list, id) => list.find(x => x.id === id)
   const banks = accounts.filter(a => a.type !== 'CASH')
 
@@ -152,7 +175,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
 
   const hasMoney = summary.accountRows.length > 0 || summary.cardRows.length > 0
   const empty = !hasMoney && !budgets.length && !goals.length && !subscriptions.length &&
-    !owed.people.length && !loaded.suggestions.length && !plan.payday && !passRecords.length
+    !owed.people.length && !loaded.suggestions.length && !plan.payday && !passRecords.length && !loanRows.length
 
   const held = heldNote(summary)
   const startRecord = async (fields, options) => {
@@ -190,7 +213,9 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <EveryMonthSection view={monthly} dismissed={loaded.dismissed} onItem={(id) => open('subscription', id)}
           onAdd={() => open('subscriptionForm')} onTrack={actions.trackSuggestion} onDismiss={actions.dismissSuggestion}
-          onMove={actions.changeGroup} onRestore={actions.restoreDismissed} />
+          onMove={actions.changeGroup} onRestore={actions.restoreDismissed} using={usingSub}
+          onKeep={(s) => actions.keepUsing(model(subscriptions, s.id))}
+          onCancel={(s) => actions.markCancelled(model(subscriptions, s.id))} />
         {empty ? (
           <>
             <EmptyState title="Nothing here yet" hint="Add your bank account with its current balance. Add the last 4 digits so SMS alerts are matched to it." />
@@ -202,6 +227,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
         <BudgetsSection view={plan.budgets} onEdit={(id) => open('budgetForm', id)} />
         <GoalsSection goals={goalRows} surplus={plan.surplus} onEdit={(id) => open('goalForm', id)} onAddMoney={(id) => open('goalMoney', id)} />
         <ComingUpSection payday={plan.payday} bills={plan.bills} onSubscription={(id) => open('subscription', id)} />
+        <LoansSection summary={loans} onOpen={(id) => open('loan', id)} onAdd={() => open('loanForm')} />
         <OwedSection owed={owed} onSettle={actions.settle} />
         <PassSection summaries={loaded.passing} onOpen={(id) => open('passRecord', id)} onStart={() => open('passForm')} />
       </ScrollView>
@@ -229,7 +255,17 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
         <SubscriptionSheet sub={subscription} onClose={close} onEdit={(id) => open('subscriptionForm', id)}
           group={groupFor(subscription.id)} onGroup={actions.changeGroup}
           onToggle={(s) => actions.toggleSubscription(model(subscriptions, s.id))}
-          onDelete={(s) => actions.removeSubscription(model(subscriptions, s.id))} />
+          onDelete={(s) => actions.removeSubscription(model(subscriptions, s.id))}
+          again={again ? again.subtitle.replace('Charged again: ', '') : null}
+          onCancel={(s) => actions.markCancelled(model(subscriptions, s.id))} />
+      ) : null}
+      {kind === 'loanForm' ? (
+        <LoanForm key={sheet.id || 'new'} loan={loanEdit} subs={subRows} cards={cards.map(toPlain)} onClose={close}
+          onSaved={(id, fields) => { open('loan', id); actions.loanChanged(fields.remind) }} />
+      ) : null}
+      {loanView ? (
+        <LoanSheet key={loanView.id} view={loanView} txs={loaded.loanTxs.filter(t => !t.is_deleted)} links={loaded.loanLinks} subs={subRows}
+          onEdit={() => open('loanForm', loanView.id)} onChanged={() => actions.loanChanged(false)} onClose={close} />
       ) : null}
       {kind === 'atm' ? <AtmHistorySheet {...loaded.atm} onApply={actions.applyAtm} onUndo={actions.undoAtm} onClose={close} /> : null}
       {kind === 'unmatched' ? <UnmatchedSheet items={summary.unmatched} banks={banks} onAssign={actions.assignSource} onClose={close} /> : null}
@@ -278,6 +314,8 @@ export default withObservables([], () => ({
   splits: observeSplits(),
   passRecords: observePassRecords(),
   passLegs: observePassLegs(),
+  loanRows: observeLoans(),
+  loanPaymentRows: observeLoanPayments(),
   movements: observeBalanceMovements(),
   // ~4 months of history feeds budgets, payday detection and the typical monthly surplus
   recent: watch(col('transactions').query(Q.where('is_deleted', false), Q.where('timestamp', Q.gte(Date.now() - 125 * 86400000)))),

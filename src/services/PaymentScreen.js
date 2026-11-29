@@ -77,7 +77,8 @@ export const editErrorText = (result, currency = null) => ({
 /** Which rows apply to this payment. linked: the payment a refund reverses, when known. */
 export const rowsFor = (tx, linked = null) => {
   const kind = effectiveKind(tx, linked)
-  const moving = kind === KIND.TRANSFER || kind === KIND.CASH
+  // A loan received has no category either: it is not spending or income.
+  const moving = kind === KIND.TRANSFER || kind === KIND.CASH || kind === KIND.LOAN_IN
   return {
     category: !moving,
     // An existing split stays reachable, so it can be changed or removed.

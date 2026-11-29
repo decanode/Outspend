@@ -55,3 +55,11 @@ Shared-file rule: `App.js` and `package.json` belong to T1 in wave 1. Later task
 |---|---|---|
 | T20 | N16 subscriptions and EMIs: detection and screens | - |
 | R4 | Release 1.3.0; back up first, ask before installing | T20 |
+
+## Round 6
+| ID | Task | Needs |
+|---|---|---|
+| T21 | N18 pot animation | - |
+| T23 | Fixes | - (parallel with T21) |
+| T22 | N19 loans and N20 subscriptions | T23 |
+| R6 | Checks, both packages, Android release; ask before install and push | all |
