@@ -89,3 +89,4 @@ T23 done (2026-11-28): I-L-4 and locked-link handling, I-T12-2, I-T6-2, I-T7-1 f
 | 2026-11-29 | Push | redesign/ios | Owner asked and will build. 1098 tests, lint, iOS JS export, npm ci dry run passed. Not device-verified |
 | 2026-11-29 | R6 | Android installed | 1.5.0 (code 6) updated 1.4.0 in place, same certificate. Database v8 to v9 runs on first open; owner did not confirm a fresh backup. Not launched or tested |
 - 2026-11-29 N19 coin pot built for Android and iPhone (version 1.5.1, code 7). Not tried on a phone: smoothness of the heap while it moves is unchecked.
+- 2026-11-29 1.5.1 (code 7) installed on the Android test phone in place; data kept. App not opened or tested by the lead.
