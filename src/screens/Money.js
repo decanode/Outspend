@@ -16,10 +16,11 @@ import { observeGoals, createGoal, updateGoal } from '../data/goals'
 import { observeSubscriptions, fetchSubscriptions } from '../data/subscriptions'
 import { observeSplits } from '../data/splits'
 import { fetchLiveTransactions } from '../data/transactions'
+import { formatMoney } from '../regions'
 import { getSettings, peekSettings } from '../services/Settings'
 import { buzz } from '../services/Haptics'
 import { moneySummary, budgetView, planInsights, suggestionsFrom, owedView, signedMoney, accountActivity } from '../services/MoneyView'
-import { HeroHeader } from '../components/kit'
+import { HeroHeader, SegmentedControl } from '../components/kit'
 import { Button, EmptyState, Snackbar } from '../components/ui'
 import { AccountForm, CardForm, SubscriptionForm, CashCountForm, WithdrawalForm } from '../components/AccountForms'
 import { BudgetForm, GoalForm, AddMoneyForm } from '../components/PlanForms'
@@ -47,15 +48,19 @@ import { uniqueToken } from '../utils/format'
 import { observeLoans, observeLoanPayments, fetchLoans, fetchLoanPayments } from '../data/loans'
 import { loansSummary } from '../services/Loans'
 import { chargedAgain, stillUsing } from '../services/PlanState'
+import AssetsSection from '../components/money/AssetsSection'
+import AssetSheet from '../components/voyage/AssetSheet'
+import { observeAssets } from '../data/assets'
+import { loadVoyageState } from '../data/voyage'
 import LoansSection from '../components/money/LoansSection'
 import { LoanForm, LoanSheet } from '../components/money/LoanSheets'
 
-const NOTHING_LOADED = { at: 0, pocketId: null, checks: [], suggestions: [], dismissed: [], planGroups: {}, groups: {}, passing: [], loans: [], loanLinks: [], loanTxs: [], charged: {}, using: null, atm: { candidates: [], applied: [] } }
+const NOTHING_LOADED = { worth: null, at: 0, pocketId: null, checks: [], suggestions: [], dismissed: [], planGroups: {}, groups: {}, passing: [], loans: [], loanLinks: [], loanTxs: [], charged: {}, using: null, atm: { candidates: [], applied: [] } }
 
 const loadUnobserved = async () => {
-  const [settings, checks, txs, subs, candidates, applied, passing] = await Promise.all([
+  const [settings, checks, txs, subs, candidates, applied, passing, voyage] = await Promise.all([
     getSettings(), listBalanceChecks(), fetchLiveTransactions(), fetchSubscriptions(),
-    listAtmHistoryCandidates(), listAppliedAtmHistory(), fetchPassSummaries(),
+    listAtmHistoryCandidates(), listAppliedAtmHistory(), fetchPassSummaries(), loadVoyageState(),
   ])
   const plainTxs = txs // fetchLiveTransactions already gives plain objects
   const plainSubs = subs.map(toPlain)
@@ -67,6 +72,7 @@ const loadUnobserved = async () => {
   const found = withGroups(suggestionsFrom(plainTxs, { existing: plainSubs }), settings.planGroups)
   const dismissedKeys = settings.dismissedSubscriptions
   return {
+    worth: voyage.state, // net worth from the same figures as the voyage on Today
     passing,
     at: Date.now(),
     pocketId: settings.cashPocketId,
@@ -84,12 +90,13 @@ const loadUnobserved = async () => {
   }
 }
 
-const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movements, recent, foreign, passRecords, passLegs, loanRows, loanPaymentRows, navigation }) => {
+const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movements, recent, foreign, passRecords, passLegs, loanRows, loanPaymentRows, assetRows, navigation }) => {
   const styles = useStyles()
   const { colors } = useTheme()
   // One sheet or form at a time: null | { kind, id? }
   const [sheet, setSheet] = useState(null)
   const [tick, setTick] = useState(0)
+  const [page, setPage] = useState('worth') // 'worth' (what you have and owe) | 'plans' (budgets, goals, bills)
   const [loaded, setLoaded] = useState(NOTHING_LOADED)
   const close = useCallback(() => setSheet(null), [])
   const reload = useCallback(() => setTick(t => t + 1), [])
@@ -101,7 +108,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
     let alive = true
     loadUnobserved().then(next => { if (alive) setLoaded(next) }).catch(e => console.error('Money load failed', e))
     return () => { alive = false }
-  }, [accounts, cards, subscriptions, movements, recent, passRecords, passLegs, loanRows, loanPaymentRows, tick])
+  }, [accounts, cards, subscriptions, movements, recent, passRecords, passLegs, loanRows, loanPaymentRows, assetRows, tick])
   const loans = useMemo(() => loansSummary({
     loans: loaded.loans, payments: loaded.loanLinks, txs: loaded.loanTxs, cards: cards.map(toPlain),
   }), [cards, loaded])
@@ -155,6 +162,8 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
   const moneyGoal = find(goals, 'goalMoney')
   const loanView = find(loans.views, 'loan')
   const loanEdit = find(loaded.loans, 'loanForm')
+  const assetRowsPlain = useMemo(() => assetRows.map(toPlain), [assetRows])
+  const assetEdit = find(assetRowsPlain, 'assetForm')
   const again = subscription ? monthly.cancelled.find(c => c.id === subscription.id && c.chargedAgain) : null
   // Hidden as soon as it is answered, before the next reload.
   const usingSub = subRows.find(s => s.id === loaded.using && s.is_active) || null
@@ -170,6 +179,8 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
   const pickAdd = async (choice) => {
     if (choice === 'withdrawal') return open('withdrawal')
     if (choice === 'setup') return open('setup')
+    if (choice === 'asset') return open('assetForm')
+    if (choice === 'loan') return open('loanForm')
     if (choice !== 'cash') return open(`${choice}Form`)
     const pocket = summary.accountRows.find(r => r.isPocket)
     if (pocket) return open('account', pocket.id)
@@ -183,7 +194,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
 
   const hasMoney = summary.accountRows.length > 0 || summary.cardRows.length > 0
   const empty = !hasMoney && !budgets.length && !goals.length && !subscriptions.length &&
-    !owed.people.length && !loaded.suggestions.length && !plan.payday && !passRecords.length && !loanRows.length
+    !owed.people.length && !loaded.suggestions.length && !plan.payday && !passRecords.length && !loanRows.length && !assetRows.length
 
   const held = heldNote(summary)
   const startRecord = async (fields, options) => {
@@ -198,55 +209,66 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
         title="Money"
         right={(
           <TouchableOpacity style={styles.add} onPress={() => open('add')} accessibilityRole="button"
-            accessibilityLabel="Add account, card, cash, budget, goal or subscription">
+            accessibilityLabel={page === 'plans' ? 'Add a budget, savings goal or subscription' : 'Add an account, something you own, a loan or a card'}>
             <Ionicons name="add" size={20} color={colors.onHero} />
             <Text style={styles.addLabel}>Add</Text>
           </TouchableOpacity>
         )}
       >
-        {summary.totalUnknown ? (
-          <Text style={styles.heroText}>Open an account below and type its balance to see the money you have right now.</Text>
-        ) : hasMoney ? (
+        {loaded.worth ? (
           <View accessible>
-            <Text style={styles.heroText}>Money you have right now</Text>
-            <Text style={styles.total} numberOfLines={1} adjustsFontSizeToFit>{signedMoney(summary.total)}</Text>
+            <Text style={styles.heroText}>Your net worth</Text>
+            <Text style={styles.total} numberOfLines={1} adjustsFontSizeToFit>{signedMoney(loaded.worth.netWorth)}</Text>
             <Text style={styles.heroNote}>
-              Bank plus cash, minus card dues
-              {summary.cardRows.some(r => r.due.estimated && r.due.outstanding > 0) ? ' (some dues are estimates)' : ''}
+              {`Savings and cash ${signedMoney(loaded.worth.accountsNet)} + things you own ${formatMoney(loaded.worth.assetsTotal)} - loans ${formatMoney(loaded.worth.loansOwed)}`}
+              {loaded.worth.loansEstimated || summary.cardRows.some(r => r.due.estimated && r.due.outstanding > 0) ? '. Some figures are estimates' : ''}
               {summary.hasForeign ? '. Other currencies are not counted' : ''}
             </Text>
+            {summary.totalUnknown ? <Text style={styles.heroNote}>Some accounts have no balance yet, so they count as nothing.</Text> : null}
             {held ? <Text style={styles.heroNote}>{held}</Text> : null}
           </View>
-        ) : <Text style={styles.heroText}>Add an account to see the money you have right now.</Text>}
+        ) : <Text style={styles.heroText}>Adding up what you have and owe...</Text>}
       </HeroHeader>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <EveryMonthSection view={monthly} dismissed={loaded.dismissed} onItem={(id) => open('subscription', id)}
-          onAdd={() => open('subscriptionForm')} onTrack={actions.trackSuggestion} onDismiss={actions.dismissSuggestion}
-          onMove={actions.changeGroup} onRestore={actions.restoreDismissed} using={usingSub}
-          onKeep={(s) => actions.keepUsing(model(subscriptions, s.id))}
-          onCancel={(s) => actions.markCancelled(model(subscriptions, s.id))} />
-        {empty ? (
+        <SegmentedControl value={page} onChange={setPage} accessibilityLabel="Money page" style={styles.pages}
+          options={[{ value: 'worth', label: 'Net worth' }, { value: 'plans', label: 'Plans' }]} />
+        {page === 'worth' && empty ? (
           <>
-            <EmptyState title="Nothing here yet" hint="Add your bank account with its current balance. Add the last 4 digits so SMS alerts are matched to it." />
+            <EmptyState title="Nothing here yet" hint="Add your savings account with its balance, cash, something you own or a loan, and your net worth shows here." />
             <Button title="Add your first item" onPress={() => open('add')} />
           </>
-        ) : null}
-        <AccountsSection summary={summary} activity={activity} onUnlinked={() => viewTransactions(UNASSIGNED)}
-          atm={loaded.atm} onAccount={(id) => open('account', id)} onCard={(id) => open('card', id)}
-          onUnmatched={() => open('unmatched')} onAtmHistory={() => open('atm')} />
-        <BudgetsSection view={plan.budgets} onEdit={(id) => open('budgetForm', id)} />
-        <GoalsSection goals={goalRows} surplus={plan.surplus} onEdit={(id) => open('goalForm', id)} onAddMoney={(id) => open('goalMoney', id)} />
-        <ComingUpSection payday={plan.payday} bills={plan.bills} onSubscription={(id) => open('subscription', id)} />
-        <LoansSection summary={loans} onOpen={(id) => open('loan', id)} onAdd={() => open('loanForm')} />
-        <OwedSection owed={owed} onSettle={actions.settle} />
-        <PassSection summaries={loaded.passing} onOpen={(id) => open('passRecord', id)} onStart={() => open('passForm')} />
+        ) : page === 'worth' ? (
+          <>
+            <AccountsSection part="savings" summary={summary} activity={activity} onUnlinked={() => viewTransactions(UNASSIGNED)}
+              atm={loaded.atm} onAccount={(id) => open('account', id)} onCard={(id) => open('card', id)}
+              onUnmatched={() => open('unmatched')} onAtmHistory={() => open('atm')} />
+            <AssetsSection assets={assetRowsPlain} onOpen={(id) => open('assetForm', id)} onAdd={() => open('assetForm')} />
+            <AccountsSection part="cards" summary={summary} activity={activity} onUnlinked={() => viewTransactions(UNASSIGNED)}
+              atm={loaded.atm} onAccount={(id) => open('account', id)} onCard={(id) => open('card', id)}
+              onUnmatched={() => open('unmatched')} onAtmHistory={() => open('atm')} />
+            <LoansSection summary={loans} onOpen={(id) => open('loan', id)} onAdd={() => open('loanForm')} />
+          </>
+        ) : (
+          <>
+            <EveryMonthSection view={monthly} dismissed={loaded.dismissed} onItem={(id) => open('subscription', id)}
+              onAdd={() => open('subscriptionForm')} onTrack={actions.trackSuggestion} onDismiss={actions.dismissSuggestion}
+              onMove={actions.changeGroup} onRestore={actions.restoreDismissed} using={usingSub}
+              onKeep={(s) => actions.keepUsing(model(subscriptions, s.id))}
+              onCancel={(s) => actions.markCancelled(model(subscriptions, s.id))} />
+            <BudgetsSection view={plan.budgets} onEdit={(id) => open('budgetForm', id)} />
+            <GoalsSection goals={goalRows} surplus={plan.surplus} onEdit={(id) => open('goalForm', id)} onAddMoney={(id) => open('goalMoney', id)} />
+            <ComingUpSection payday={plan.payday} bills={plan.bills} onSubscription={(id) => open('subscription', id)} />
+            <OwedSection owed={owed} onSettle={actions.settle} />
+            <PassSection summaries={loaded.passing} onOpen={(id) => open('passRecord', id)} onStart={() => open('passForm')} />
+          </>
+        )}
       </ScrollView>
 
       <Snackbar key={actions.undoState ? actions.undoState.id : 'none'} message={actions.undoState ? actions.undoState.message : null}
         actionLabel="Undo" onAction={actions.undoLast} onDismiss={actions.dismissUndo} duration={8000} />
 
-      {kind === 'add' ? <AddMenu onPick={pickAdd} onClose={close} /> : null}
+      {kind === 'add' ? <AddMenu page={page} onPick={pickAdd} onClose={close} /> : null}
       {kind === 'passForm' ? <RecordForm saveLabel="Create record" onSave={startRecord} onClose={close} /> : null}
       {kind === 'passRecord' ? <RecordPage key={sheet.id} recordId={sheet.id} onClose={() => { close(); reload() }} /> : null}
       {accountRow ? (
@@ -278,6 +300,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
         <LoanSheet key={loanView.id} view={loanView} txs={loaded.loanTxs.filter(t => !t.is_deleted)} links={loaded.loanLinks} subs={subRows}
           onEdit={() => open('loanForm', loanView.id)} onChanged={() => actions.loanChanged(false)} onClose={close} />
       ) : null}
+      <AssetSheet visible={kind === 'assetForm'} asset={assetEdit} onClose={close} onSaved={() => { close(); reload() }} />
       {kind === 'atm' ? <AtmHistorySheet {...loaded.atm} onApply={actions.applyAtm} onUndo={actions.undoAtm} onClose={close} /> : null}
       {kind === 'unmatched' ? <UnmatchedSheet items={summary.unmatched} banks={banks} onAssign={actions.assignSource} onClose={close} /> : null}
 
@@ -308,6 +331,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
 const useStyles = makeStyles(({ colors, spacing, radius, type }) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.xl, paddingBottom: 96 },
+  pages: { marginTop: spacing.lg },
   add: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 48, paddingHorizontal: spacing.lg, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.onHero },
   addLabel: { ...type.bodyBold, color: colors.onHero },
   heroText: { ...type.body, color: colors.onHero },
@@ -326,6 +350,7 @@ export default withObservables([], () => ({
   passLegs: observePassLegs(),
   loanRows: observeLoans(),
   loanPaymentRows: observeLoanPayments(),
+  assetRows: observeAssets(),
   movements: observeBalanceMovements(),
   // ~4 months of history feeds budgets, payday detection and the typical monthly surplus
   recent: watch(col('transactions').query(Q.where('is_deleted', false), Q.where('timestamp', Q.gte(Date.now() - 125 * 86400000)))),

@@ -478,3 +478,10 @@ Today is now the voyage. The animated scene fills the screen with the date, the 
 - **`useVoyageStage`:** loads the voyage when the data changes, plays ceremonies for what changed (loan paid off, new boat, smaller boat, new period) one at a time with banners and haptics, then saves the voyage so nothing replays. Ceremonies only run after the set-up. The scene stops while a sheet or page covers it, on another tab, and when the app is in the background.
 - The coin pot (`Pot`, `PotCoins`, `usePotMotion`) is no longer shown on Today; the files stay but are unused.
 - Today's "Set up your voyage" prompt has "Later"; Settings > Money keeps the set-up.
+
+### Money tab, streamlined (`screens/Money.js`)
+- **Top:** one number, net worth = savings and cash (bank and wallet balances, cash, less card dues) + things you own - loans owed. It comes from the same figures as the voyage on Today (`loadVoyageState`), so the two always agree.
+- **Two pages** (a segmented control): **Net worth** = Savings and cash, Things you own, Credit cards, Loans. **Plans** = Every month (EMIs and subscriptions), Budgets, Savings goals, Coming up, Owed to you, Money passing through.
+- **Add** shows only what fits the open page. Net worth: savings or bank account, cash, something I own, a loan, a credit card, ATM withdrawal, banks and cards from messages. Plans: budget, savings goal, subscription.
+- **Adjusting net worth:** tap an account to type its balance; tap a thing you own to change what it is worth (`AssetSheet`, the same sheet as the voyage set-up); tap a loan to update it.
+- Nothing was removed: every section and form is still there, only regrouped.
