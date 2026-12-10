@@ -1,9 +1,14 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, Switch, Text, View } from 'react-native'
 import PageModal from '../PageModal'
 import { Button, Chip } from '../ui'
 import VoyageScene from './VoyageScene'
+import RescueSheet from './RescueSheet'
 import { TIER_NAMES } from '../../services/Voyage'
+import { ceremonyPlan } from '../../voyage/ceremony'
+import { rescueOptions } from '../../voyage/rescue'
+import { scaled } from '../../regions'
+import { celebrate, soft } from '../../services/Haptics'
 import { makeStyles, useTheme } from '../../theme/ThemeContext'
 import useReduceMotion from '../useReduceMotion'
 
@@ -49,8 +54,43 @@ export default function VoyagePlayground({ onClose }) {
 
   const setStage = (i, v) => setStages(s => s.map((x, j) => (j === i ? v : x)))
 
+  // A ceremony starts after the scene has been given the new config (child effects run before this one).
+  const [pending, setPending] = useState(null)
+  const [banner, setBanner] = useState(null)
+  const [rescue, setRescue] = useState(false)
+  const sampleOptions = useMemo(() => rescueOptions({
+    available: true, spendable: scaled(30000), left: -scaled(1500), daysLeft: 10, totalDays: 30, inputs: { basisAmount: scaled(30000) },
+  }), [])
+  useEffect(() => {
+    if (!pending) return
+    if (scene.current) scene.current.ceremony(pending.name, pending.opts)
+  }, [pending])
+
+  const play = (kind) => {
+    const events = kind === 'sealed' ? [{ type: 'loanClosed', lender: '' }]
+      : kind === 'launch' ? [{ type: 'tierUp', from: tier, to: Math.min(10, tier + 1) }]
+        : [{ type: 'tierDown', from: tier, to: Math.max(0, tier - 1) }]
+    const item = ceremonyPlan(events, { tierName: TIER_NAMES[tier] })[0]
+    if (kind === 'sealed') {
+      setLeakCount(c => Math.max(1, c))
+      setStages(s => s.map((x, i) => (i === 0 ? 4 : x)))
+    } else {
+      setTier(t => (kind === 'launch' ? Math.min(10, t + 1) : Math.max(0, t - 1)))
+      if (kind === 'dryDock') setWeather('calm')
+    }
+    setBanner(item.banner)
+    if (item.haptic === 'celebrate') celebrate(); else soft()
+    setPending({ name: item.name, opts: item.leak !== undefined ? { leak: item.leak } : {} })
+  }
+
   return (
     <PageModal title="Voyage playground" onClose={onClose}>
+      {banner ? (
+        <View style={styles.banner} accessibilityLiveRegion="polite">
+          <Text style={styles.label}>{banner.title}</Text>
+          <Text style={styles.value}>{banner.body}</Text>
+        </View>
+      ) : null}
       <VoyageScene ref={scene} config={config} style={styles.scene} onCheer={() => setCheers(c => c + 1)} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <Stepper label="Boat" value={tier} text={`${tier}: ${TIER_NAMES[tier]}`} min={0} max={10} onChange={setTier} />
@@ -69,7 +109,12 @@ export default function VoyagePlayground({ onClose }) {
         </View>
         <Text style={styles.value}>Boat taps: {cheers}</Text>
         <Button title="Cheer" onPress={() => scene.current && scene.current.cheer()} accessibilityLabel="Cheer" style={styles.cheer} />
+        <Button title="Ceremony: loan paid off" variant="secondary" onPress={() => play('sealed')} style={styles.cheer} />
+        <Button title="Ceremony: new boat" variant="secondary" onPress={() => play('launch')} style={styles.cheer} />
+        <Button title="Ceremony: dry dock" variant="secondary" onPress={() => play('dryDock')} style={styles.cheer} />
+        <Button title="Open the rescue sheet" variant="secondary" onPress={() => setRescue(true)} style={styles.cheer} />
       </ScrollView>
+      {rescue ? <RescueSheet options={sampleOptions} onPick={() => setRescue(false)} onClose={() => setRescue(false)} /> : null}
     </PageModal>
   )
 }
@@ -84,4 +129,5 @@ const useStyles = makeStyles(({ colors, spacing, radius, type }) => ({
   step: { minWidth: 56 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.sm },
   cheer: { marginTop: spacing.sm },
+  banner: { backgroundColor: colors.soft, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.sm },
 }))

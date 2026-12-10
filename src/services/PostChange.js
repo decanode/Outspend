@@ -5,6 +5,7 @@ import { checkBudgets, notifyAlert, refreshPassReminders } from './NotificationS
 import { syncPass } from '../data/pass'
 import { refreshWidget } from './WidgetSync'
 import { getSettings } from './Settings'
+import { checkVoyageStorm } from './VoyageAlerts'
 
 const swallow = (label) => (e) => console.error(`${label} failed`, e)
 
@@ -18,6 +19,7 @@ export const afterChange = async () => {
   await syncPass().catch(swallow('Passing-through update'))
   await refreshPassReminders().catch(swallow('Passing-through reminders'))
   await checkBudgets().catch(swallow('Budget check'))
+  await checkVoyageStorm().catch(swallow('Storm warning check'))
   await refreshWidget().catch(swallow('Widget refresh'))
 }
 
@@ -44,5 +46,6 @@ export const afterLiveCapture = async (createdTx) => {
     }
   }
   await checkBudgets().catch(swallow('Budget check'))
+  await checkVoyageStorm().catch(swallow('Storm warning check'))
   await refreshWidget().catch(swallow('Widget refresh'))
 }

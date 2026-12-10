@@ -193,3 +193,5 @@ Small reversible choices for loans and subscription states (details in LOGIC.md 
 - **D-V-7** Tier numbering: Log raft 0, Coracle 1, Paddle boat 2, Sail dinghy 3, Motor boat 4, Fishing trawler 5, Dhow 6, Cabin cruiser 7, Yacht 8, Superyacht 9, Cruise liner 10.
 - **D-V-8** The scene runs the approved web scene inside a sandboxed `react-native-webview` instead of being redrawn in react-native-svg. Reason: the output must be exactly what was approved, and per-frame SVG animation in React Native would be slower and would drift. Cost: one more native dependency (the Expo-recommended one). The scene has no network access and can only report two taps/ready events. Proved pixel-identical (36 of 36 cases, one letter aside).
 - **D-V-9** `breezy` is the midpoint of calm and choppy; night follows the phone's clock for calm, breezy and choppy seas.
+- **D-V-10** Rescue: the raise is never smaller than the shortfall; only "keep going" hides the sheet for the period. Amounts shown are what can be spent each day for the days left, not the planned day.
+- **D-V-11** Dry dock is a ceremony of its own (a refit), so a lower boat is never framed as a loss.

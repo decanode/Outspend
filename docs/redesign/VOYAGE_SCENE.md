@@ -101,3 +101,73 @@ Run it again after any edit to `scene.source.html`:
 - The scene stays hidden for a moment after it says "ready" so the default boat is never seen, then fades in.
 - The same config is never sent twice (it would restart parts of the scene).
 - `Voyage.cheer()` (used by the playground) does not send a message back; only a tap on the boat does.
+
+---
+
+# Phase 5 addendum: ceremonies, alerts and the rescue sheet
+
+Binding for both agents, like the rest of this file.
+
+## Scene: `Voyage.ceremony(name, opts)`
+
+New API call. Three ceremonies, all built only from things already in the scene (same colours, same particles, same
+Mistri poses, same boards, same chest): nothing new is drawn from outside the approved palette. **While no ceremony
+runs, every frame must stay pixel-identical to before** (the full pixel check must still say 35 of 36 with only the
+superyacht letter differing, or 36 of 36 against the letter-fixed copy).
+
+| name | meaning | length | what happens |
+|---|---|---|---|
+| `sealed` | a loan was paid off | about 4.5 s | The config still has the leak `opts.leak` (index, default 0) at stage 4. Mistri works at it with the usual hammer pose; at about 1.5 s the final plank slides over the hole (the leak becomes stage 5, painted and sealed, with the existing gold outline pulse), gold sparkles burst from it, the water jet stops; from about 2 s Mistri cheers (existing cheer pose and confetti) and a coin pops from the chest. |
+| `launch` | the boat moved up a tier | about 5 s | The new tier (`cfg.tier` already holds it) arrives: a soft gold-white glow, the new boat scales in from 60% to 100% with one small bounce, a ring of splash particles at the waterline, a short string of bunting (small triangles in the existing colours) along the top of the boat that fades out by 4 s, two or three of the existing firework bursts, Mistri cheers. |
+| `dryDock` | the boat moved down a tier (framed gently, never as a loss) | about 7 s | The boat for the new tier is lifted about 18 px out of the water on a small wooden cradle (two trestles and a plank, the existing wood colours) while Mistri paints the hull with the brush prop (reuse the polish pose but with the brush), the sea is calm, a soft shimmer passes over the hull; then the boat settles back into the water. No dark colours, no rain, no sinking, nothing red. |
+
+- `opts` may be missing; unknown names are ignored (and a `done` message is still sent so the app never waits forever).
+- Only one ceremony runs at a time; a second call while one runs waits for it (a simple queue).
+- With `reduceMotion` on (or `prefers-reduced-motion`), ceremonies are skipped: the `done` message is sent at once and
+  the final state is shown.
+- When it finishes the scene sends `{ "type": "done", "name": "<name>" }`. This is the only new message.
+- URL test parameters (so ceremonies can be checked on a still frame): `?ceremony=<name>&cat=<seconds>` (and
+  `&leak=<i>`): with `freeze` unused, the scene starts the ceremony at time 0 and simulates `cat` seconds in 1/60 s
+  steps, then draws one frame. Other parameters keep their meaning.
+- Visual brief: warm and celebratory, the same flat, friendly look as the rest of the scene; nothing stays on screen
+  after the ceremony ends.
+
+## App: events to ceremonies, alerts, rescue
+
+- `src/voyage/ceremony.js` (pure): `ceremonyPlan(events, state)` turns `state.events` into an ordered list of
+  `{ name: 'sealed' | 'launch' | 'dryDock', leak?, banner: { title, body }, haptic: 'celebrate' | 'soft' }`: loan
+  closed first, then the boat change; at most 3 loan ceremonies and one boat ceremony per call; a month rollover adds
+  a banner only (no scene ceremony). Wording: loan closed "Loan paid off" / "{lender} is paid off. Mistri sealed the
+  leak for good." (no lender: "A loan is paid off. Mistri sealed the leak for good."); tier up "New boat: {name}" /
+  "Your net worth has grown. Meet your {name}."; tier down "Time for a refit" / "Your boat is in dry dock for a refit,
+  and now it is a {name}. It can sail up again." (never "lost", "dropped", "fell"); rollover "A fresh start" / "Spending
+  starts again from zero." plus, when `state.salvage`, "Last period ran past the plan. You have a few days to dust off.
+  Nothing is lost." `salvageText(state)` returns that salvage sentence or null.
+- Haptics: add `celebrate()` (a success notification) and `soft()` (a light tap) to `src/services/Haptics.js`, both
+  respecting the haptics setting and never throwing.
+- Storm warning notification: pure `stormWarningDue({ state, settings, periodKey })` in `src/voyage/alerts.js` returns
+  `{ due, key, title, body }`. Due only when: the set-up is done (`settings.voyageSetupDone`), budget alerts are on
+  (`settings.alertsBudget !== false`), the real sea (`state.rawSea`) is `storm_warning`, and this period has not been
+  notified (`settings.voyageStormNotified !== key`, key = the period key). Text: "Storm warning" / "90% of this
+  month's budget is used." (gentle mode: "Heads up" / "90% of this period's budget is used."). `src/services/VoyageAlerts.js`
+  `checkVoyageStorm()` loads the state, asks that function, sends it with `notifyAlert(title, body)` from
+  NotificationService, then saves `voyageStormNotified`. Call it from `afterChange` and `afterLiveCapture` in
+  `src/services/PostChange.js` right after `checkBudgets()`, wrapped like the others so it can never break them, and
+  doing nothing at all until the set-up is done. Add `voyageStormNotified: null` to the settings defaults (not backed up).
+- Rescue: pure `rescueOptions(pot)` in `src/voyage/rescue.js` (pot = the `safeToSpend` result) returns `null` when the
+  pot is not available, otherwise `[{ id, title, detail, newBudget }]` for: `raise` ("Raise this month's budget",
+  +10% of the basis, rounded to a friendly number with `scaled()`), `cover` ("Cover the days left": raise by the
+  shortfall plus a small daily allowance for the days left, the allowance being a quarter of an average planned day and
+  never less than `scaled(100)`), and `keep` ("Keep going as it is", no change). Each `detail` says plainly what
+  happens ("Add X for the days left"; "X a day becomes Y a day"; "The next period starts fresh"). Basis: the overall
+  budget if there is one, else the salary basis (`pot.inputs.basisAmount`); `newBudget` is the overall budget the app
+  would save. `src/data/voyage.js` gets `applyRescue(option)` that saves the overall budget with `saveBudget` and
+  calls `afterChange`; `keep` saves nothing but remembers the period (`voyageRescueSeen`) so it is not offered again
+  that period. `shouldOfferRescue(state, settings)` (pure) is true when the real sea is `whirlpool` and the period has
+  not been dismissed. `src/components/voyage/RescueSheet.js` is a `Sheet` with the three options as pressable rows;
+  title "This period's budget is used up", line "Nothing is lost. Pick how to carry on, and change it any time."
+  It never blocks the screen and has a close button.
+- Scene wrapper: `VoyageScene` exposes `ceremony(name, opts)` through its ref, accepts the new `done` message (any
+  object with `type: 'done'` and a string `name` is allowed; everything else is still ignored) and an `onDone(name)` prop.
+- The playground (debug builds) gets buttons to trigger each ceremony and to open the rescue sheet with sample data;
+  it shows the ceremony banner as a card above the scene.

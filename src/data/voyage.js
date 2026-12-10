@@ -14,6 +14,7 @@ import { safeToSpend } from '../services/SafeToSpend'
 import { deriveVoyageState } from '../services/Voyage'
 import { OVERALL } from '../services/Budgets'
 import { budgetRows } from '../services/VoyageSetup'
+import { afterChange } from '../services/PostChange'
 
 const round = (v) => Math.round(v * 100) / 100 + 0
 
@@ -84,6 +85,27 @@ export const loadVoyageState = async (now = Date.now()) => {
     periodKey: `${pot.period.mode}:${pot.period.start}`, periodStart: pot.period.start, previous: settings.voyageSummary,
   })
   return { state, pot }
+}
+
+/** Remember that this period's rescue sheet was dealt with, so it is not offered again until the next period. */
+export const rememberRescuePeriod = (periodKey) => updateSettings({ voyageRescueSeen: periodKey || null })
+
+/**
+ * Carry on after the budget ran out. `raise` and `cover` save the new overall budget; `keep` saves nothing and
+ * remembers the period (periodKey, or the current one) so the sheet is not offered again that period. A raise
+ * does not remember it: if the new budget is used up too, the sheet is offered again. Never a dead end.
+ */
+export const applyRescue = async (option, periodKey = null) => {
+  if (!option || !option.id) return
+  if (option.id !== 'keep') {
+    if (!(option.newBudget > 0)) return
+    await saveBudget(OVERALL, option.newBudget)
+  }
+  if (option.id === 'keep') {
+    await rememberRescuePeriod(periodKey || (await loadVoyageState()).state.summary.periodKey)
+    return
+  }
+  await afterChange().catch(e => console.error('Update after rescue failed', e))
 }
 
 /** Remember this voyage, so the next one can tell what changed (a new boat, a closed loan, a new period). */

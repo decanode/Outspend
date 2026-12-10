@@ -271,6 +271,7 @@ const updateBoat = (dt) => {
 // ---------- Mistri's routines ----------
 const SHL = [-5, -35], SHR = [5, -35]
 let sched = [], sIdx = 0, sT = 0
+let cer = null, cerPose = null, cerHole = null // ceremony state (null outside a ceremony)
 const planFor = () => cfg.leaks > 0 && holes.some(h => h.stage < BOARDS)
   ? [['saw', 3.6], ['measure', 1.8], ['hammer', 4.6], ['wipe', 1.5], ['rest', 1.4]]
   : [['chai', 4.2], ['polish', 3.2], ['wave', 1.8], ['chai', 3]]
@@ -300,7 +301,7 @@ const setPose = (o) => {
 }
 const mistriToBoat = (x, y) => [vessel.mx + x * vessel.ms, vessel.deck + y * vessel.ms]
 const strike = (kind) => {
-  const hole = holes.find(h => h.stage < BOARDS) || holes[0]
+  const hole = (cerHole != null && holes[cerHole]) || holes.find(h => h.stage < BOARDS) || holes[0]
   const loc = hole ? hole.pos : [vessel.mx - 10, vessel.deck]
   const [wx, wy2] = toWorld(loc[0], loc[1] - 2)
   B.shake = Math.max(B.shake, .45); B.vy += 6
@@ -313,8 +314,9 @@ const updateMistri = (dt) => {
   if (key !== planKey) { planKey = key; sched = planFor(); sIdx = 0; sT = 0; holes.forEach((h, i) => { const w = $('work' + i); if (w) w.setAttribute('opacity', 0) }) }
   sT += dt; if (sT >= sched[sIdx][1]) { sT = 0; sIdx = (sIdx + 1) % sched.length; B.hit = -1 }
   let [name, dur] = sched[sIdx]; const u = sT / dur
+  if (cerPose) { name = cerPose; sT = cer ? cer.t : sT } // ceremony pose override (never set outside a ceremony)
   if (B.cheer > 0) { B.cheer -= dt; name = 'cheer' }
-  const hole = holes.find(h => h.stage < BOARDS) || holes[0]
+  const hole = (cerHole != null && holes[cerHole]) || holes.find(h => h.stage < BOARDS) || holes[0]
   const hx = hole ? (hole.pos[0] - vessel.mx) / vessel.ms : -14, hy = hole ? (hole.pos[1] - vessel.deck) / vessel.ms : 4
   const benchX = 22, bob = Math.sin(T * 2.2) * .4
   let o = { m: 1, hl: [-9, -20], hr: [9, -20], mouth: 'smile', look: 0, pr: null, pl: null, lean: 0, crouch: 0 }
@@ -342,6 +344,7 @@ const updateMistri = (dt) => {
   } else if (name === 'rest') { o = { ...o, hl: [-10, -22], hr: [10, -22], look: Math.sin(T) * 2 } ; fit(0) }
   else if (name === 'chai') { const lift = Math.sin(clamp(u, 0, 1) * 3.14); o = { ...o, hl: [-6 + lift * 5, -22 - lift * 14], hr: [10, -21], pl: 'pChai', mouth: lift > .6 ? 'open' : 'smile', look: 2, tilt: -3 * lift } ; $('steam').setAttribute('d', `M0 -6 q${Math.sin(T * 3) * 2} -4 0 -8 q${-Math.sin(T * 3) * 2} -4 0 -8`) }
   else if (name === 'polish') { o = { ...o, lean: -8, crouch: 3, hr: [-8 + Math.sin(T * 6) * 5, -17], hl: [-10, -22], pr: 'pCloth', rr: 90, look: -3 } }
+  else if (name === 'paint') { o = { ...o, lean: -8, crouch: 3, hr: [-8 + Math.sin(T * 6) * 5, -17], hl: [-10, -22], pr: 'pBrush', rr: 90, look: -3 } }
   else if (name === 'wave') { o = { ...o, hr: [14, -42 + Math.sin(T * 12) * 3], hl: [-10, -22], mouth: 'open', pr: 'pCloth', rr: 10 } }
   else if (name === 'cheer') { const k = 1 - clamp(B.cheer / .8, 0, 1); o = { ...o, hr: [12, -50 + Math.sin(T * 18) * 3], hl: [-12, -50 + Math.cos(T * 18) * 3], mouth: 'open', pr: 'pCloth', rr: 0 }; o.jump = -20 * 4 * k * (1 - k) }
   const jump = o.jump || 0
@@ -422,7 +425,99 @@ $('sea').addEventListener('pointerdown', (e) => {
   } else if (y > 330 && y < 556) { const r0 = ringPool.find(q => q.life <= 0) || ringPool[0]; Object.assign(r0, { life: .9, x, y }); splash(x, y, 10) }
 })
 
-const frame = (dt) => { T += dt; approach(dt); drawWaves(); updateBoat(dt); updateMistri(dt); emitters(dt); stepParticles(dt); updateEnv(dt) }
+// ---------- ceremonies (sealed, launch, dryDock): only run when asked; nothing here touches a normal frame ----------
+const CER_LEN = { sealed: 4.5, launch: 5, dryDock: 7 }
+const BUNTING = ['#E4572E', '#FFB52E', '#5EE0CC', '#FF8FBA', '#B0A8FF']
+let cerQ = []
+const smooth = (t, a, b) => ease(clamp((t - a) / (b - a), 0, 1))
+const hullBottom = () => clamp(vessel.w * .26, 12, 26)
+const setStage = (i, st) => { if (!holes[i]) return; holes[i].stage = st; if (cfg.list[i]) cfg.list[i].stage = st; buildHoles() }
+const burst = (x, y) => { const c1 = FW[(rnd() * 6) | 0], c2 = FW[(rnd() * 6) | 0]; for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.283, sp = between(46, 92); emit(x, y, Math.cos(a) * sp, Math.sin(a) * sp, between(.9, 1.5), 1.9, i % 2 ? c1 : c2, 70, -.5) } }
+const boatXf = (s, dy) => $('boatWrap').setAttribute('transform', `translate(${(B.cx + B.shakeX).toFixed(1)} ${(B.y + dy).toFixed(1)}) rotate(${B.ang.toFixed(2)}) scale(${(B.scale * s).toFixed(3)})`)
+const cerOnce = (key, t, at, fn) => { if (t >= at && !cer.done[key]) { cer.done[key] = 1; fn() } }
+const cerBegin = (name, opts) => {
+  const o = opts || {}
+  cer = { name, t: 0, dur: CER_LEN[name], done: {}, nodes: [], leak: -1, acc: 0 }
+  if (name === 'sealed') {
+    const i = Math.max(0, Math.round(+o.leak || 0)); if (holes[i]) { cer.leak = i; setStage(i, 4); cerHole = i; cerPose = 'hammer' }
+  } else if (name === 'launch') {
+    const g = el('g', {}), glow = el('ellipse', { cx: 0, cy: -vessel.w * .35, rx: vessel.w * 1.6, ry: vessel.w * 1.0, fill: 'url(#gSun)', opacity: 0 }, g); cer.glow = glow
+    $('boat').insertBefore(g, $('boat').firstChild); cer.nodes.push(g)
+    const b = el('g', { opacity: 0 }, $('boat')); cer.nodes.push(b); cer.bunt = b; cer.flags = []
+    const y0 = Math.min(vessel.deck, vessel.rail) - 8, x0 = -vessel.w * .9, x1 = vessel.w * .95, n = 9
+    el('path', { d: `M${x0} ${y0} Q${(x0 + x1) / 2} ${y0 + 20} ${x1} ${y0}`, stroke: CREAM, 'stroke-width': .9, fill: 'none' }, b)
+    for (let i = 0; i < n; i++) { const u = i / (n - 1) , x = x0 + (x1 - x0) * u, y = y0 + 20 * u * (1 - u) ; cer.flags.push({ x, y, n: el('polygon', { points: `${x - 3.4},${y} ${x + 3.4},${y} ${x},${y + 8}`, fill: BUNTING[i % 5], opacity: 0 }, b) }) }
+  } else if (name === 'dryDock') {
+    cer.saved = target; target = target === PRESETS.night ? PRESETS.night : PRESETS.calm; cer.calm = target
+    const hb = hullBottom(), g = el('g', { opacity: 0 }), wd = vessel.w * B.scale * .85
+    el('rect', { x: -wd, y: 0, width: wd * 2, height: 5, rx: 1.2, fill: WOOD_L, stroke: '#B88548', 'stroke-width': .8 }, g)
+    for (const sx of [-wd * .62, wd * .62]) {
+      el('path', { d: `M${sx - 9} 38 L${sx} 5 L${sx + 9} 38 M${sx - 5} 22 H${sx + 5}`, stroke: WOOD_D, 'stroke-width': 3.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }, g)
+    }
+    $('sea').insertBefore(g, $('w3')); cer.nodes.push(g); cer.cradle = g; cer.hb = hb
+    const sh = el('g', {}, $('boat')); cer.nodes.push(sh)
+    const cp = el('clipPath', { id: 'cerClip' }, sh); el('path', { d: hullP(vessel.w, hb) }, cp)
+    const gg = el('g', { 'clip-path': 'url(#cerClip)' }, sh); cer.shim = el('g', { opacity: 0 }, gg)
+    el('rect', { x: -5, y: -hb * 1.2, width: 10, height: hb * 2.6, fill: '#FFFFFF', opacity: .45 }, cer.shim); el('rect', { x: 8, y: -hb * 1.2, width: 4, height: hb * 2.6, fill: '#FFFFFF', opacity: .35 }, cer.shim)
+  }
+}
+const cerEnd = () => {
+  const c = cer, name = c.name
+  c.nodes.forEach(n => n.remove()); $('boat').removeAttribute('opacity')
+  if (name === 'sealed' && c.leak >= 0) { const w = $('work' + c.leak); if (w) w.removeAttribute('transform'); const s = $('seal' + c.leak); if (s) { s.setAttribute('opacity', .8); s.setAttribute('stroke-width', .9) } }
+  if (name === 'dryDock' && target === c.calm) target = c.saved
+  cer = null; cerPose = null; cerHole = null
+  post({ type: 'done', name })
+  const nx = cerQ.shift(); if (nx) cerBegin(nx.name, nx.opts)
+}
+const stepCeremony = (dt) => {
+  cer.t += dt; const t = cer.t, name = cer.name
+  if (name === 'sealed') {
+    const i = cer.leak
+    if (i >= 0) {
+      const w = $('work' + i), r = holes[i] ? holes[i].r : 5
+      if (t < 1.5 && w) w.setAttribute('transform', `translate(${(r * 2.6 * (1 - smooth(t, .2, 1.4))).toFixed(2)} 0)`)
+      cerOnce('seal', t, 1.5, () => {
+        setStage(i, 5); cerPose = 'rest'; B.shake = Math.max(B.shake, .3)
+        const [wx, wy2] = toWorld(holes[i].pos[0], holes[i].pos[1])
+        for (let k = 0; k < 18; k++) emit(wx + between(-6, 6), wy2 + between(-6, 6), between(-70, 70), between(-110, -30), between(.5, .9), between(1.4, 2.4), k % 2 ? '#FFCD42' : '#FFF6C4', 200)
+      })
+      if (t >= 1.5) { const s = $('seal' + i), p = Math.max(0, 1 - (t - 1.5) / 1.6); if (s) { s.setAttribute('opacity', (.8 + .2 * Math.sin((t - 1.5) * 10) * p).toFixed(2)); s.setAttribute('stroke-width', (.9 + 1.6 * p).toFixed(2)) } }
+    }
+    cerOnce('cheer1', t, 2.0, () => { cerPose = null; cerHole = null; doCheer() })
+    cerOnce('coin', t, 2.3, () => { const [cx2, cy2] = toWorld(vessel.cx, vessel.deck - 14); emit(cx2, cy2, between(-16, 16), between(-230, -190), 1.3, 4.2, '#FFCD42', 340) })
+    cerOnce('cheer2', t, 3.1, () => doCheer())
+  } else if (name === 'launch') {
+    const s = t < .9 ? .6 + .44 * smooth(t, 0, .9) : 1.04 - .04 * smooth(t, .9, 1.4)
+    boatXf(s, 0); $('boat').setAttribute('opacity', (.35 + .65 * smooth(t, 0, .45)).toFixed(2))
+    cer.glow.setAttribute('opacity', (.9 * smooth(t, .2, 1.0) * (1 - smooth(t, 2.2, 4.2))).toFixed(2))
+    cerOnce('ring', t, .55, () => {
+      const wl = wy(2, B.cx); const r0 = ringPool.find(q => q.life <= 0) || ringPool[0]; Object.assign(r0, { life: .9, x: B.cx, y: wl + 4 })
+      for (let k = 0; k < 18; k++) { const x = B.cx + (k - 8.5) / 8.5 * vessel.w * B.scale * .9; emit(x, wy(2, x) - 2, (x - B.cx) * .9 + between(-10, 10), between(-120, -60), between(.5, .8), between(1.4, 2.6), '#FFFFFF', 340) }
+    })
+    cerOnce('fw1', t, 1.0, () => burst(between(70, 300), between(120, 200)))
+    cerOnce('cheer1', t, 1.2, () => doCheer())
+    cerOnce('fw2', t, 2.1, () => burst(between(70, 300), between(120, 200)))
+    cerOnce('cheer2', t, 2.6, () => doCheer())
+    cerOnce('fw3', t, 3.2, () => burst(between(70, 300), between(120, 200)))
+    cer.bunt.setAttribute('opacity', (1 - smooth(t, 3.2, 4.0)).toFixed(2))
+    cer.flags.forEach((f, i) => { const k = smooth(t, 1 + i * .08, 1.2 + i * .08); f.n.setAttribute('opacity', k.toFixed(2)); f.n.setAttribute('transform', `rotate(${(Math.sin(T * 5 + i) * 6).toFixed(1)} ${f.x} ${f.y})`) })
+  } else if (name === 'dryDock') {
+    const L = t < 1.2 ? smooth(t, 0, 1.2) : t < 5.4 ? 1 : 1 - smooth(t, 5.4, 6.8)
+    boatXf(1, -18 * L)
+    const wd = vessel.w * B.scale
+    cer.cradle.setAttribute('transform', `translate(${B.cx.toFixed(1)} ${(B.y - 18 * L + cer.hb * B.scale).toFixed(1)})`)
+    cer.cradle.setAttribute('opacity', (smooth(t, 0, .5) * (1 - smooth(t, 6.0, 6.9))).toFixed(2))
+    cerPose = t >= .8 && t < 6.0 ? 'paint' : null
+    const sp = smooth(t, 2.5, 5.0)
+    cer.shim.setAttribute('transform', `translate(${(-vessel.w * 1.2 + vessel.w * 2.4 * sp).toFixed(1)} 0) skewX(-18)`)
+    cer.shim.setAttribute('opacity', (t > 2.5 && t < 5.0 ? 1 : 0))
+    if (t > 2.5 && t < 5.0) { cer.acc += dt * 8; while (cer.acc >= 1) { cer.acc -= 1; const [x, y] = toWorld(-vessel.w * 1.2 + vessel.w * 2.4 * sp + between(-4, 4), -cer.hb * .5 + between(-3, 3) - 18 * L / B.scale); emit(x, y, between(-8, 8), between(-24, -8), between(.5, .9), between(1.2, 2), '#FFF6C4', 20) } }
+    cerOnce('touch', t, 6.5, () => { for (let k = 0; k < 10; k++) { const x = B.cx + (k - 4.5) / 4.5 * wd * .8; emit(x, wy(2, x) - 2, between(-20, 20), between(-90, -50), between(.4, .7), between(1.2, 2.2), '#FFFFFF', 340) } })
+  }
+  if (t >= cer.dur) cerEnd()
+}
+const frame = (dt) => { T += dt; approach(dt); drawWaves(); updateBoat(dt); updateMistri(dt); emitters(dt); stepParticles(dt); updateEnv(dt); if (cer) stepCeremony(dt) }
 const q = (k, d) => params.get(k) !== null ? +params.get(k) : d
 // leaks from the URL: a count plus the sample's own stage rule; size .5 and pressure omitted = the sample's values
 const urlLeaks = (n, paid) => Array.from({ length: n }, (_, i) => ({ stage: clamp(Math.floor((paid * (1 + i * .35) % 1.0001) * BOARDS + (paid >= 1 ? BOARDS : 0)), 0, BOARDS), size: .5 }))
@@ -468,9 +563,20 @@ window.Voyage = {
   },
   pause(on) { paused = !!on; if (paused) stopLoop(); else startLoop() },
   cheer() { doCheer() },
+  ceremony(name, opts) {
+    const nm = String(name)
+    if (!CER_LEN[nm]) { post({ type: 'done', name: nm }); return }
+    if (still || matchMedia('(prefers-reduced-motion: reduce)').matches) { // skipped: show the final state at once
+      if (nm === 'sealed') { const i = Math.max(0, Math.round(+(opts && opts.leak) || 0)); setStage(i, 5) }
+      post({ type: 'done', name: nm }); return
+    }
+    cerQ.push({ name: nm, opts }); if (!cer) { const n = cerQ.shift(); cerBegin(n.name, n.opts) }
+  },
 }
 
-if (freeze > 0) { still = true; simulate(freeze); sendReady() }
+const cerParam = params.get('ceremony')
+if (cerParam && CER_LEN[cerParam] && !(freeze > 0)) { still = true; cerBegin(cerParam, { leak: q('leak', 0) }); simulate(q('cat', 0)); sendReady() }
+else if (freeze > 0) { still = true; simulate(freeze); sendReady() }
 else if (!matchMedia('(prefers-reduced-motion: reduce)').matches) startLoop()
 else { still = true; frame(1 / 60); sendReady() }
 </script></body></html>

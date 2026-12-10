@@ -14,7 +14,11 @@ const SCENE_BG = '#121129'
 const parseMessage = (raw) => {
   try {
     const m = JSON.parse(raw)
-    if (m && typeof m === 'object' && Object.keys(m).length === 1 && (m.type === 'ready' || m.type === 'cheer')) return m.type
+    if (m && typeof m === 'object' && !Array.isArray(m)) {
+      const keys = Object.keys(m)
+      if (keys.length === 1 && (m.type === 'ready' || m.type === 'cheer')) return { type: m.type }
+      if (keys.length === 2 && m.type === 'done' && typeof m.name === 'string') return { type: 'done', name: m.name.slice(0, 40) }
+    }
   } catch { /* ignore anything that is not ours */ }
   return null
 }
@@ -25,7 +29,7 @@ const allowLoad = (request) => {
 }
 
 /** The Voyage scene: the approved page in a sandboxed WebView. React Native sends config; only ready and cheer come back. */
-const VoyageScene = React.forwardRef(function VoyageScene({ state, config, style, paused = false, onCheer, onReady }, ref) {
+const VoyageScene = React.forwardRef(function VoyageScene({ state, config, style, paused = false, onCheer, onReady, onDone }, ref) {
   const styles = useStyles()
   const { colors } = useTheme()
   const reduceMotion = useReduceMotion()
@@ -52,7 +56,17 @@ const VoyageScene = React.forwardRef(function VoyageScene({ state, config, style
   }, [run])
   const pushPause = useCallback(() => run(`window.Voyage&&window.Voyage.pause(${pausedRef.current ? 'true' : 'false'});true;`), [run])
 
-  React.useImperativeHandle(ref, () => ({ cheer: () => run('window.Voyage&&window.Voyage.cheer();true;') }), [run])
+  const onDoneRef = useRef(onDone)
+  onDoneRef.current = onDone
+  React.useImperativeHandle(ref, () => ({
+    cheer: () => run('window.Voyage&&window.Voyage.cheer();true;'),
+    // The scene answers with `done`. When it cannot run (not ready, failed), answer at once so nobody waits.
+    ceremony: (name, opts) => {
+      if (typeof name !== 'string') return
+      if (!ready.current || !web.current) { if (onDoneRef.current) onDoneRef.current(name); return }
+      run(`window.Voyage&&window.Voyage.ceremony(${JSON.stringify(name)},${JSON.stringify(opts && typeof opts === 'object' ? opts : {})});true;`)
+    },
+  }), [run])
   const reveal = useRef(null)
   useEffect(() => () => { if (reveal.current) clearTimeout(reveal.current) }, [])
   useEffect(() => { push(false) }, [effective, push])
@@ -63,8 +77,11 @@ const VoyageScene = React.forwardRef(function VoyageScene({ state, config, style
   }, [])
 
   const onMessage = (e) => {
-    const type = parseMessage(e && e.nativeEvent && e.nativeEvent.data)
-    if (type === 'ready') {
+    const msg = parseMessage(e && e.nativeEvent && e.nativeEvent.data)
+    const type = msg && msg.type
+    if (type === 'done') {
+      if (onDone) onDone(msg.name)
+    } else if (type === 'ready') {
       ready.current = true
       push(true)
       pushPause()

@@ -35,6 +35,8 @@ export const DEFAULT_SETTINGS = {
   voyageIncome: null, // N23: monthly take-home the user typed, used when no salary has been seen
   voyageSummary: null, // N23: what the last voyage looked like (period, open loans, real sea), so the next one can tell what changed. Not backed up.
   voyageSetupDone: false, // N23: the five set-up steps were finished or skipped
+  voyageStormNotified: null, // N23: period key of the last storm warning notification. Not backed up.
+  voyageRescueSeen: null, // N23: period key whose rescue sheet was dismissed with "keep going". Not backed up.
   accountSetupDismissed: false, // N21: "Later" on the Today card. Not backed up.
   haptics: true, // a light vibration after saving, sorting, deleting and settling
   potSeen: null, // N18: the pot as last looked at (services/PotMotion), so a change animates once. Not backed up.
