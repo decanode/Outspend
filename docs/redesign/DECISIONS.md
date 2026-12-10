@@ -186,7 +186,7 @@ Small reversible choices for loans and subscription states (details in LOGIC.md 
 
 - **D-V-1** Net worth reuses `netWorth()` (accounts, card dues, money held for lenders) and adds only manual assets, minus loans still owed. No second bank-balance concept.
 - **D-V-2** The household budget is the existing overall budget. The set-up wizard's category total is saved as the overall budget plus category budgets, so there is one budget.
-- **D-V-3** Bank accounts and cash are not asset types (double counting).
+- **D-V-3** Savings balances and cash DO count as assets. They are taken from the account balances in Banks and cards (the cash pocket included), never typed a second time, so nothing is counted twice. The "What you own" step lists them first as rows ("Savings and bank accounts", "Cash"); tapping one edits that account's balance, and "Add your savings amount" creates a savings account when there is none. An account with no balance set counts as nothing until one is typed. Only the manual assets (deposits, funds, shares, gold, provident fund, home or land, vehicle, other) live in the `assets` table.
 - **D-V-4** Sea state will come from the same calculation as the pot (`safeToSpend`), so the two never disagree.
 - **D-V-5** Everything stays on the phone. No sync, no remote rules, no share of amounts.
 - **D-V-6** Gentle mode is on by default and caps the sea at choppy; no whirlpool, no sinking.

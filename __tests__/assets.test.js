@@ -13,7 +13,7 @@ jest.mock('../src/services/PostChange', () => ({ afterChange: jest.fn(async () =
 beforeEach(async () => { await database.write(() => database.unsafeResetDatabase()) })
 
 describe('asset rules', () => {
-  test('bank accounts and cash are not asset types, so net worth cannot count them twice', () => {
+  test('savings and cash are counted from their accounts, so they are not asset rows (no double counting)', () => {
     const keys = ASSET_TYPES.map(t => t.key)
     expect(keys).not.toContain('bank_savings')
     expect(keys).not.toContain('cash')

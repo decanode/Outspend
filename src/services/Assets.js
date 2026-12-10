@@ -1,6 +1,7 @@
 // N23 Voyage: what the user owns beyond the bank accounts and cash the app already tracks. Pure.
-// Bank accounts and cash come from Banks and cards, so they are NOT asset types here: counting them
-// twice would inflate net worth. A value is whatever the user types; nothing is looked up.
+// Savings balances and cash count towards net worth too, but their value is the account balance kept in
+// Banks and cards, so they are not rows here: storing them again would count the same money twice.
+// A value is whatever the user types; nothing is looked up.
 
 export const ASSET_TYPES = [
   { key: 'fd_rd', label: 'Fixed or recurring deposit', hint: 'What it is worth today' },
