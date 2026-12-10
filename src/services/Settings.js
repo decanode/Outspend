@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS = {
   voyageGentle: true, // N23: gentle mode caps the sea at choppy and never shows a whirlpool
   voyagePreviousTier: null, // N23: the boat last shown, so a drop in net worth has to be real before the boat changes
   voyageIncome: null, // N23: monthly take-home the user typed, used when no salary has been seen
+  voyageSummary: null, // N23: what the last voyage looked like (period, open loans, real sea), so the next one can tell what changed. Not backed up.
   voyageSetupDone: false, // N23: the five set-up steps were finished or skipped
   accountSetupDismissed: false, // N21: "Later" on the Today card. Not backed up.
   haptics: true, // a light vibration after saving, sorting, deleting and settling

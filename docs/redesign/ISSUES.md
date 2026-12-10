@@ -108,3 +108,11 @@ T23, I-T2-2 still open, not patched. expo-background-task 57.0.21 hardcodes the 
 - Probe with made-up wordings showed 1.5.2 still counted four card-company notices as income (also when linked to a saved card) and two as spending.
 - Cause: the check listed a few phrases, and only a saved-card credit was left out of totals, not out of the screen wording.
 - Fixed in 1.5.3: see LOGIC. The owner's exact message has not been seen; confirmation pending.
+
+## Critical: 1.6.0 Play bundle crashed on start (fixed in 1.6.1)
+
+- **What happened:** in the security cleanup `expo-linear-gradient` was removed because no file of ours imports it. `react-native-gifted-charts` requires it when the app starts ("Gradient package was not found"), so the 1.6.0 bundle (build 10, built after the removal) closed at once. The 1.6.0 APK installed earlier was built before the removal and was fine.
+- **Found by:** running the new build on the emulator during Voyage Phase 3.
+- **Fix:** the package is back; version 1.6.1 (build 11); the broken bundle is kept as `DO-NOT-UPLOAD-outspend-1.6.0-10-crashes-on-start.aab`. `__tests__/dependencies.test.js` guards the pair.
+- **A second trap:** Gradle does not rebuild the JavaScript bundle when only `node_modules` changes, so restoring the package still produced a broken APK. After changing dependencies, delete `android/app/build/generated/assets/react` before building.
+- **Rule going forward:** a package our code does not import may still be needed by another package. Check peer dependencies before removing one, and open the built app before calling it good.

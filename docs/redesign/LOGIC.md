@@ -441,3 +441,13 @@ Pure. The caller passes `now`, the loans (each with `owed` now), `accountsNet` (
 - **Chest** = share of the budget left, 0 to 1.
 - **Events**: tierUp, tierDown, loanClosed (an open loan in the saved summary that is no longer open), monthRollover (period key changed).
 - **Salvage**: when the period changes and the previous one ended in a whirlpool, three days from the new period's start. The caller saves `summary` after each call and passes it back as `previous`; it carries `salvageUntil` so the three days survive restarts.
+
+### N23 Voyage set-up (Phase 3): `VoyageSetup.js`, `data/voyage.js`, `components/voyage/`
+
+Reached from Settings > Money > "Voyage set-up" (Today will offer it in Phase 6). Five steps, each skippable, nothing saved until Next:
+
+1. **Household budget**: seven lines (rent, groceries, utilities, school or childcare, transport, medical, other), each mapped to an existing category. The total becomes the app's one overall budget, and each line a budget for its category. Saving again changes amounts, never adds copies. An existing overall budget is shown first and kept if the step is skipped.
+2. **Take-home pay**: a typed amount, pre-filled with the salary the app has seen (one tap to use it). Stored as `voyageIncome`. Used by the voyage as: typed first, else the salary seen, else 0 (then the biggest leak is drawn, never a crash).
+3. **Loans**: add by type (home, vehicle, personal, education, gold, other; **credit cards are not a loan type**, their dues come from Banks and cards). Only the type and the EMI are required. Rate, last EMI date, "still owed" and the original amount are optional; nothing is guessed. The form shows "about X, estimated" live.
+4. **What you own**: savings and cash are the first rows, read from the account balances (tap to open Banks and cards); then the manual assets (add, change, remove).
+5. **Your boat**: the tier, how many loans leak, net worth (private, marked "estimated" when any owed figure is), the next boat, and the gentle-mode switch. "Start the voyage" saves the voyage summary and marks the set-up done. The animated scene replaces the placeholder icon in Phase 4.

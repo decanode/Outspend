@@ -54,7 +54,8 @@ const isOpen = (loan, now) => !loan.closed_at && !(known(loan.end_date) && loan.
  * Returns { value, estimated, unknown }: value is null when there is nothing to work from.
  */
 export const estimateOwed = (loan, now = Date.now()) => {
-  if (known(loan.owed)) return { value: money(Math.max(0, loan.owed)), estimated: false, unknown: false }
+  // A statement figure reduced by payments the user linked can still be partly a guess: the caller says so.
+  if (known(loan.owed)) return { value: money(Math.max(0, loan.owed)), estimated: !!loan.owedIsEstimate, unknown: false }
   if (!(loan.emi_amount > 0) || !known(loan.end_date)) return { value: null, estimated: true, unknown: true }
   const n = Math.max(0, Math.ceil((loan.end_date - now) / MONTH))
   const rate = known(loan.interest_rate) && loan.interest_rate > 0 ? loan.interest_rate : 0

@@ -37,6 +37,7 @@ import { useApp } from '../AppContext'
 import NotificationAccessSheet from '../components/notifications/NotificationAccessSheet'
 import useNotificationAccess from '../components/notifications/useNotificationAccess'
 import NotificationDebug from './NotificationDebug'
+import VoyageSetup from '../components/voyage/VoyageSetup'
 import { clearQueue, clearDebugLog, isDebugBuild } from '../native/NotificationCapture'
 import { notificationStatusLine } from '../services/NotificationAccess'
 
@@ -120,6 +121,7 @@ export default function Settings({ navigation }) {
   const notif = useNotificationAccess()
   const [showNotif, setShowNotif] = useState(false)
   const [showNotifDebug, setShowNotifDebug] = useState(false)
+  const [showVoyage, setShowVoyage] = useState(false)
   const [debugBuild, setDebugBuild] = useState(false)
   useEffect(() => { isDebugBuild().then(setDebugBuild) }, [])
 
@@ -304,6 +306,7 @@ export default function Settings({ navigation }) {
     ),
     money: () => (
       <>
+        <NavRow icon="boat-outline" title="Voyage set-up" subtitle="Budget, take-home pay, loans and what you own" onPress={() => setShowVoyage(true)} />
         <View style={styles.block}>
           <Text style={styles.rowTitle}>Pay cycle</Text>
           {settings && settings.salarySource ? (
@@ -451,6 +454,7 @@ export default function Settings({ navigation }) {
 
       {showHelp ? <HowToCapture onClose={() => setShowHelp(false)} /> : null}
       {showNotif ? <NotificationAccessSheet enabled={notif.enabled} onClose={() => { setShowNotif(false); notif.refresh() }} /> : null}
+      {showVoyage ? <VoyageSetup onClose={() => { setShowVoyage(false); reload() }} /> : null}
       {showNotifDebug ? <NotificationDebug onClose={() => setShowNotifDebug(false)} /> : null}
       {showSkipped ? <SkippedMessages onClose={() => setShowSkipped(false)} onChanged={reload} /> : null}
       {showRules ? <MerchantRules onClose={() => setShowRules(false)} /> : null}
