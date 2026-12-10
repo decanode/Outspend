@@ -3,12 +3,15 @@ import RNFS from 'react-native-fs'
 import { shareAsync } from 'expo-sharing'
 import * as DocumentPicker from 'expo-document-picker'
 import { getRandomBytes } from 'expo-crypto'
-import { BackupError, toBase64, fromBase64 } from './BackupCrypto'
+import { BackupError, toBase64, fromBase64, setCryptoBackend } from './BackupCrypto'
+import { nativeCryptoBackend } from '../native/BackupCrypto'
 import { writeArchive, restoreArchive, cleanupRestore } from './BackupArchive'
 import { buildBackupObject, restoreBackupObject, validateBackup, backupSettings, currentReceiptPaths, backupCounts } from './Backup'
 import { updateSettings } from './Settings'
 import { wipeAppFiles } from './DataWipe'
 import { refreshPassReminders, refreshPlanReminders } from './NotificationService'
+
+setCryptoBackend(nativeCryptoBackend)
 
 export { photoSummary } from './BackupArchive'
 export const MIN_PASSPHRASE = 8

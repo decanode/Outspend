@@ -70,8 +70,8 @@ export const writeArchive = async ({ data, passphrase, outPath, receiptsDir, fs,
 
   const header = createArchiveHeader({ count: planned.length + 1, randomBytes, iterations })
   const key = await deriveArchiveKey(passphrase, header)
-  const frame = (index, plain) => {
-    const sealed = sealRecord(key, header, index, plain)
+  const frame = async (index, plain) => {
+    const sealed = await sealRecord(key, header, index, plain)
     return join(u32(sealed.length), sealed)
   }
 
@@ -89,11 +89,11 @@ export const writeArchive = async ({ data, passphrase, outPath, receiptsDir, fs,
       else if (!bytes.length) missing.push(ref)
       else included++
       photos.push({ ref, size: bytes.length })
-      await fs.appendBytes(outPath, frame(i, bytes))
+      await fs.appendBytes(outPath, await frame(i, bytes))
     }
     const plain = new TextEncoder().encode(JSON.stringify({ ...data, photos, skipped, missing }))
     if (plain.length > MAX_DATA_BYTES) throw new BackupError('There is too much data to fit in one backup.')
-    await fs.appendBytes(outPath, frame(planned.length, plain))
+    await fs.appendBytes(outPath, await frame(planned.length, plain))
     return { photos: included, skippedPhotos: skipped.length, missingPhotos: missing.length }
   } catch (e) {
     await fs.remove(outPath).catch(() => {})
@@ -136,7 +136,7 @@ const readArchive = async ({ fs, path, size, passphrase, stagingDir, validate })
   if (offset !== size) throw damaged()
 
   const key = await deriveArchiveKey(passphrase, header)
-  const open = async (i) => openRecord(key, header, i, await fs.readRange(path, records[i].offset, records[i].length))
+  const open = async (i) => await openRecord(key, header, i, await fs.readRange(path, records[i].offset, records[i].length))
 
   // The data record first: it catches a wrong passphrase before any photo work.
   let data

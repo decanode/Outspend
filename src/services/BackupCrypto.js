@@ -48,8 +48,39 @@ export const fromBase64 = (str) => {
   return out
 }
 
-const deriveKey = (passphrase, salt, iterations) =>
-  pbkdf2Async(sha256, new TextEncoder().encode(passphrase), salt, { c: iterations, dkLen: 32 })
+// Optional faster implementation of the three heavy steps (set by the app on Android, see native/BackupCrypto.js).
+// Same algorithms, so files are identical either way. If it ever fails, the JavaScript version below is used.
+let backend = null
+let verified = null
+export const setCryptoBackend = (b) => { backend = b; verified = null }
+
+const same = (x, y) => x.length === y.length && x.every((v, i) => v === y[i])
+// A wrong key would make a backup that cannot be opened, so the native version is checked against the JS one
+// (known PBKDF2 test vector, and a round trip both ways) before its first use. If anything differs it is switched off.
+const checkBackend = async () => {
+  const enc = (t) => new TextEncoder().encode(t)
+  const key = await backend.pbkdf2(enc('password'), enc('salt'), 2)
+  const expected = Uint8Array.from('ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43'.match(/../g), h => parseInt(h, 16))
+  if (!same(key, expected)) return false
+  const nonce = new Uint8Array(12).fill(7), aad = enc('aad'), plain = enc('Outspend self-test')
+  const sealed = await backend.seal(key, nonce, aad, plain)
+  if (!same(gcm(key, nonce, aad).decrypt(sealed), plain)) return false
+  return same(await backend.open(key, nonce, aad, gcm(key, nonce, aad).encrypt(plain)), plain)
+}
+const nativeReady = async () => {
+  if (!backend) return false
+  if (verified === null) verified = checkBackend().catch(() => false).then((ok) => { if (!ok) { console.error('Native crypto did not match; using JavaScript'); backend = null } return ok })
+  return verified
+}
+
+const jsDerive = (password, salt, iterations) => pbkdf2Async(sha256, password, salt, { c: iterations, dkLen: 32 })
+const deriveKey = async (passphrase, salt, iterations) => {
+  const password = new TextEncoder().encode(passphrase)
+  if (await nativeReady()) {
+    try { return await backend.pbkdf2(password, salt, iterations) } catch (e) { console.error('Native key derivation failed', e) }
+  }
+  return jsDerive(password, salt, iterations)
+}
 
 /**
  * @param {string} plain text to protect
@@ -102,8 +133,8 @@ const recordNonce = (index) => {
 
 // Everything that must not change is authenticated with every record, so records cannot be
 // dropped, reordered or moved to another file, and the header cannot be edited.
-const recordCipher = (key, h, index) => gcm(key, recordNonce(index),
-  new TextEncoder().encode(JSON.stringify([h.app, h.v, h.kdf, h.iter, h.salt, h.fileId, index, h.count])))
+const recordAad = (h, index) => new TextEncoder().encode(JSON.stringify([h.app, h.v, h.kdf, h.iter, h.salt, h.fileId, index, h.count]))
+const recordCipher = (key, h, index) => gcm(key, recordNonce(index), recordAad(h, index))
 
 export const createArchiveHeader = ({ count, randomBytes, iterations = DEFAULT_ITERATIONS }) => ({
   app: 'Outspend', v: ARCHIVE_VERSION, kdf: 'pbkdf2-sha256', iter: iterations,
@@ -125,9 +156,18 @@ export const checkArchiveHeader = (h, maxCount) => {
 
 export const deriveArchiveKey = (passphrase, header) => deriveKey(passphrase || '', fromBase64(header.salt), header.iter)
 
-export const sealRecord = (key, header, index, bytes) => recordCipher(key, header, index).encrypt(bytes)
+export const sealRecord = async (key, header, index, bytes) => {
+  if (await nativeReady()) {
+    try { return await backend.seal(key, recordNonce(index), recordAad(header, index), bytes) } catch (e) { console.error('Native encryption failed', e) }
+  }
+  return recordCipher(key, header, index).encrypt(bytes)
+}
 
-export const openRecord = (key, header, index, bytes) => {
+export const openRecord = async (key, header, index, bytes) => {
+  // A native failure is not trusted as "wrong passphrase": the JS version decides.
+  if (await nativeReady()) {
+    try { return await backend.open(key, recordNonce(index), recordAad(header, index), bytes) } catch { /* fall through */ }
+  }
   try {
     return recordCipher(key, header, index).decrypt(bytes)
   } catch {
