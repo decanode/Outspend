@@ -14,6 +14,7 @@ import { ensureTrialStarted } from '../services/BillingService'
 import { pickBackupFile, restoreEncryptedBackup, photoSummary } from '../services/BackupService'
 import { PassphraseSheet } from '../components/SecuritySheets'
 import RegionPicker from '../components/RegionPicker'
+import VoyageSetup from '../components/voyage/VoyageSetup'
 import GuideVideo from '../components/GuideVideo'
 import { pasteAndOffer } from '../components/captureFlow'
 import { SHORTCUT_URL } from '../config'
@@ -30,6 +31,7 @@ export default function Onboarding({ onComplete }) {
   const [smsStatus, setSmsStatus] = useState(null) // granted | denied | blocked
   const [days, setDays] = useState(DEFAULT_IMPORT_DAYS)
   const [importing, setImporting] = useState(false)
+  const [voyage, setVoyage] = useState(false)
   const [progress, setProgress] = useState(null)
   const [restoreText, setRestoreText] = useState(null)
   const [pickRegion, setPickRegion] = useState(false)
@@ -63,7 +65,16 @@ export default function Onboarding({ onComplete }) {
     } catch (e) {
       console.error('History import failed', e) // user can re-run from Settings
     }
-    onComplete()
+    setImporting(false)
+    setVoyage(true) // last step: budget, income, loans and savings (every step can be skipped)
+  }
+
+  if (voyage) {
+    return (
+      <View style={styles.container}>
+        <VoyageSetup onClose={onComplete} />
+      </View>
+    )
   }
 
   if (importing) {
