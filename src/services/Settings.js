@@ -30,6 +30,10 @@ export const DEFAULT_SETTINGS = {
   alertsBudget: true, // budget threshold alerts
   budgetAlerts: {}, // `${periodStart}:${budgetId}` -> level already notified
   themePreference: 'system', // 'system' | 'light' | 'dark'
+  voyageGentle: true, // N23: gentle mode caps the sea at choppy and never shows a whirlpool
+  voyagePreviousTier: null, // N23: the boat last shown, so a drop in net worth has to be real before the boat changes
+  voyageIncome: null, // N23: monthly take-home the user typed, used when no salary has been seen
+  voyageSetupDone: false, // N23: the five set-up steps were finished or skipped
   accountSetupDismissed: false, // N21: "Later" on the Today card. Not backed up.
   haptics: true, // a light vibration after saving, sorting, deleting and settling
   potSeen: null, // N18: the pot as last looked at (services/PotMotion), so a change animates once. Not backed up.

@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 10,
+  version: 11,
   tables: [
     tableSchema({
       // N19 the user's own borrowing. See services/Loans.js. Money passed on stays in pass_records.
@@ -19,6 +19,19 @@ export default appSchema({
         { name: 'owed_at', type: 'number', isOptional: true }, // the date of that figure
         { name: 'remind', type: 'boolean', isOptional: true },
         { name: 'closed_at', type: 'number', isOptional: true },
+        { name: 'interest_rate', type: 'number', isOptional: true }, // yearly percent, for the Voyage leak and the estimate
+        { name: 'started_at', type: 'number', isOptional: true }, // first EMI date, for how much of the tenure is behind
+        { name: 'created_at', type: 'number' },
+      ]
+    }),
+    tableSchema({
+      // N23 Voyage: what the user owns beyond the bank accounts the app already tracks. See services/Assets.js.
+      name: 'assets',
+      columns: [
+        { name: 'type', type: 'string' },
+        { name: 'label', type: 'string' },
+        { name: 'value', type: 'number' },
+        { name: 'updated_at', type: 'number' },
         { name: 'created_at', type: 'number' },
       ]
     }),

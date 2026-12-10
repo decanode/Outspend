@@ -15,9 +15,10 @@ import PassRecord from '../src/db/models/PassRecord'
 import PassLeg from '../src/db/models/PassLeg'
 import Loan from '../src/db/models/Loan'
 import LoanPayment from '../src/db/models/LoanPayment'
+import Asset from '../src/db/models/Asset'
 
 export const makeDatabase = () =>
   new Database({
     adapter: new LokiJSAdapter({ schema, useWebWorker: false, useIncrementalIndexedDB: false }),
-    modelClasses: [Transaction, MerchantRule, CreditCard, Subscription, Account, Budget, Goal, Split, Category, PassRecord, PassLeg, Loan, LoanPayment],
+    modelClasses: [Transaction, MerchantRule, CreditCard, Subscription, Account, Budget, Goal, Split, Category, PassRecord, PassLeg, Loan, LoanPayment, Asset],
   })

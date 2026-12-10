@@ -16,5 +16,7 @@ export default class Loan extends Model {
   @field('owed_at') owed_at
   @field('remind') remind
   @field('closed_at') closed_at
+  @field('interest_rate') interest_rate
+  @field('started_at') started_at
   @field('created_at') created_at
 }

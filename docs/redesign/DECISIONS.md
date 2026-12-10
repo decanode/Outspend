@@ -181,3 +181,13 @@ Small reversible choices for loans and subscription states (details in LOGIC.md 
 | D-A-2 | 2026-11-30 | Lead | The balance is optional at setup; "not set" is left out of totals | A blank must not read as zero |
 | D-A-3 | 2026-11-30 | Lead | A hand-picked account is never changed by the app | The user's choice wins |
 | D-A-4 | 2026-11-30 | Lead | The setup request is a card on Today that can be put away, not a blocking screen | The app stays usable without accounts |
+
+## Voyage (N23)
+
+- **D-V-1** Net worth reuses `netWorth()` (accounts, card dues, money held for lenders) and adds only manual assets, minus loans still owed. No second bank-balance concept.
+- **D-V-2** The household budget is the existing overall budget. The set-up wizard's category total is saved as the overall budget plus category budgets, so there is one budget.
+- **D-V-3** Bank accounts and cash are not asset types (double counting).
+- **D-V-4** Sea state will come from the same calculation as the pot (`safeToSpend`), so the two never disagree.
+- **D-V-5** Everything stays on the phone. No sync, no remote rules, no share of amounts.
+- **D-V-6** Gentle mode is on by default and caps the sea at choppy; no whirlpool, no sinking.
+- **D-V-7** Tier numbering: Log raft 0, Coracle 1, Paddle boat 2, Sail dinghy 3, Motor boat 4, Fishing trawler 5, Dhow 6, Cabin cruiser 7, Yacht 8, Superyacht 9, Cruise liner 10.

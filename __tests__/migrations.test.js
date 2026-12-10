@@ -36,7 +36,17 @@ const sameAsSchema = (table, cols) => {
 }
 
 describe('schema migrations', () => {
-  test('schema is at v10', () => expect(schema.version).toBe(10))
+  test('schema is at v11', () => expect(schema.version).toBe(11))
+
+  test('v10 -> v11 adds two optional loan columns and the assets table, nothing else', () => {
+    const steps = stepsForMigration({ migrations, fromVersion: 10, toVersion: 11 })
+    expect(steps.map(s => s.type)).toEqual(['add_columns', 'create_table'])
+    const { added, created } = collect(steps)
+    expect(added).toEqual({ loans: [{ name: 'interest_rate', type: 'number', isOptional: true }, { name: 'started_at', type: 'number', isOptional: true }] })
+    for (const c of added.loans) expect(schema.tables.loans.columns[c.name]).toMatchObject({ type: c.type, isOptional: true })
+    expect(Object.keys(created)).toEqual(['assets'])
+    sameAsSchema('assets', created.assets)
+  })
 
   test('v9 -> v10 only adds the optional account-matching columns', () => {
     const steps = stepsForMigration({ migrations, fromVersion: 9, toVersion: 10 })
@@ -136,6 +146,6 @@ describe('schema migrations', () => {
     const { added, created } = collect(steps)
     const allNewTx = Object.keys(schema.tables.transactions.columns).filter(c => !V1.transactions.includes(c))
     expect(added.transactions.map(c => c.name).sort()).toEqual(allNewTx.sort())
-    expect(Object.keys(created).sort()).toEqual(['accounts', 'budgets', 'categories', 'goals', 'loan_payments', 'loans', 'pass_legs', 'pass_records', 'splits'])
+    expect(Object.keys(created).sort()).toEqual(['accounts', 'assets', 'budgets', 'categories', 'goals', 'loan_payments', 'loans', 'pass_legs', 'pass_records', 'splits'])
   })
 })

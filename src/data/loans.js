@@ -4,7 +4,7 @@ import { col, toPlain, watch } from './util'
 import { loanPaymentProblem, partsProblem } from '../services/Loans'
 import { ownAmount } from '../services/MoneyKind'
 
-const FIELDS = ['lender', 'borrowed', 'emi_amount', 'due_day', 'end_date', 'subscription_id', 'card_id', 'in_card_dues', 'owed_amount', 'owed_at', 'remind']
+const FIELDS = ['lender', 'borrowed', 'emi_amount', 'due_day', 'end_date', 'subscription_id', 'card_id', 'in_card_dues', 'owed_amount', 'owed_at', 'remind', 'interest_rate', 'started_at']
 
 const loans = () => col('loans')
 const loanPayments = () => col('loan_payments')

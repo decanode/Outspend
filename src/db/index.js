@@ -11,6 +11,7 @@ import Subscription from './models/Subscription'
 import Account from './models/Account'
 import Budget from './models/Budget'
 import Goal from './models/Goal'
+import Asset from './models/Asset'
 import Split from './models/Split'
 import Category from './models/Category'
 import PassRecord from './models/PassRecord'
@@ -40,6 +41,7 @@ export const database = new Database({
     Account,
     Budget,
     Goal,
+    Asset,
     Split,
     Category,
     PassRecord,

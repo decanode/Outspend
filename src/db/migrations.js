@@ -3,6 +3,28 @@ import { schemaMigrations, addColumns, createTable } from '@nozbe/watermelondb/S
 export default schemaMigrations({
   migrations: [
     {
+      toVersion: 11,
+      steps: [
+        addColumns({
+          table: 'loans',
+          columns: [
+            { name: 'interest_rate', type: 'number', isOptional: true },
+            { name: 'started_at', type: 'number', isOptional: true },
+          ],
+        }),
+        createTable({
+          name: 'assets',
+          columns: [
+            { name: 'type', type: 'string' },
+            { name: 'label', type: 'string' },
+            { name: 'value', type: 'number' },
+            { name: 'updated_at', type: 'number' },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
+    {
       toVersion: 10,
       steps: [
         addColumns({ table: 'transactions', columns: [{ name: 'link_source', type: 'string', isOptional: true }] }),

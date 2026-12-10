@@ -4,6 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { makeStyles, useTheme } from '../theme/ThemeContext'
 import { Button, Chip } from '../components/ui'
 import { requestSmsPermission, openAppSettings } from '../services/Permissions'
+import NotificationDisclosure from '../components/notifications/NotificationDisclosure'
+import useNotificationAccess from '../components/notifications/useNotificationAccess'
+import { openListenerSettings } from '../native/NotificationCapture'
 import { initNotifications } from '../services/NotificationService'
 import { updateSettings, DEFAULT_IMPORT_DAYS } from '../services/Settings'
 import { importHistory } from '../services/SmsIngest'
@@ -18,7 +21,7 @@ import { applyRegionSettings, getRegion, regionById, currencySymbol } from '../r
 
 const RANGES = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year']]
 
-// Gmail receipt sync is deferred, so onboarding has three steps for now.
+// Gmail receipt sync is deferred. Android has four steps (privacy, SMS, payment notifications, history); iPhone has three.
 export default function Onboarding({ onComplete }) {
   const styles = useStyles()
   const { colors } = useTheme()
@@ -32,12 +35,22 @@ export default function Onboarding({ onComplete }) {
   const [pickRegion, setPickRegion] = useState(false)
   const [gotShortcut, setGotShortcut] = useState(false)
   const [region, setRegionState] = useState(() => getRegion())
+  const notif = useNotificationAccess() // Android: is payment-notification access on? Checked again when the app returns from settings.
 
   const askSms = async () => {
     const status = await requestSmsPermission()
     setSmsStatus(status)
     await initNotifications().catch(() => {}) // best effort; reminders are optional
     if (status === 'granted') setStep(3)
+  }
+
+  // The alert permission (budget warnings, reminders) is asked here too, so skipping SMS does not skip it.
+  const goToHistory = async () => { await initNotifications().catch(() => {}); setStep(4) }
+  const turnOnNotifications = async () => {
+    await updateSettings({ notificationAccessAccepted: true, notificationNudgeDismissedAt: null })
+    await initNotifications().catch(() => {})
+    await openListenerSettings()
+    setStep(4)
   }
 
   const finish = async () => {
@@ -126,6 +139,18 @@ export default function Onboarding({ onComplete }) {
         )}
         {step === 3 && Platform.OS !== 'ios' && (
           <>
+            <NotificationDisclosure center />
+            {notif.enabled ? <Text style={styles.good} accessibilityLiveRegion="polite">Payment notifications are on.</Text> : (
+              <Text style={styles.note}>On the next screen, find Outspend and switch it on. You will also be asked to allow alerts.</Text>
+            )}
+            {notif.enabled
+              ? <Button title="Continue" onPress={goToHistory} style={styles.full} />
+              : <Button title="Continue to settings" onPress={turnOnNotifications} style={styles.full} />}
+            {notif.enabled ? null : <Button title="Not now" variant="ghost" onPress={goToHistory} style={styles.full} />}
+          </>
+        )}
+        {step === 4 && Platform.OS !== 'ios' && (
+          <>
             <Text style={styles.title} accessibilityRole="header">When to start?</Text>
             <Text style={styles.subtitle}>Choose how far back to read your transaction history. You can change this later in Settings.</Text>
             <View style={styles.chips}>
@@ -160,6 +185,7 @@ const useStyles = makeStyles(({ colors, spacing, type }) => ({
   subtitle: { ...type.bodyLarge, color: colors.ink, textAlign: 'center', marginBottom: spacing.xxl },
   note: { ...type.body, color: colors.mute, textAlign: 'center', marginBottom: spacing.sm },
   warn: { ...type.bodyBold, color: colors.alert, textAlign: 'center', marginBottom: spacing.lg },
+  good: { ...type.bodyBold, color: colors.good, textAlign: 'center', marginVertical: spacing.lg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginBottom: spacing.lg },
   full: { width: '100%', marginBottom: spacing.sm },
 }))

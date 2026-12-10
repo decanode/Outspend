@@ -92,3 +92,6 @@ T23 done (2026-11-28): I-L-4 and locked-link handling, I-T12-2, I-T6-2, I-T7-1 f
 - 2026-11-29 1.5.1 (code 7) installed on the Android test phone in place; data kept. App not opened or tested by the lead.
 - 2026-11-30 1.5.2 (code 8): card bill payment fix, account setup and matching (N21), Money tab load fix. Checked on the read-only virtual phone: update in place from 1.5.1 kept 7 sample payments and their total; setup suggestions, linking (3 + 3), Money totals and balance entry worked. Not installed on the owner's phone; iPhone not run.
 - 2026-12-01 1.5.2 (code 8) installed on the Android test phone in place; the owner confirmed a backup first. App not opened or tested by the lead.
+
+## Voyage
+- Phase 1 (data): done. Schema v11, `assets`, loan fields, settings, backup/wipe, tests, onboarding payment-notification step.

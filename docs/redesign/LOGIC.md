@@ -415,3 +415,15 @@ Tests: __tests__/loans.test.js (includes the v8 -> v9 upgrade: totals and balanc
 ## N22: payment notifications (Android, 1.6.0)
 
 See `docs/notification-access.md`. A payment notification from a listed app is turned into a message (`notification: true`, sender = package) and goes through the same `planIngest` as an SMS; source `NOTIFICATION`. `DuplicateGuard.compareMessages` merges a notification with a bank text for the same amount within 3 minutes (`CROSS_SOURCE`, only when the payee does not contradict, and only once per pair); two notifications never merge without a shared reference. No server, no remote rules: the allowlist and rules are on the phone.
+
+## N23: Voyage data (Phase 1)
+
+Voyage shows the user's money as a boat at sea: the boat is net worth, a hole is a loan, the sea is this period's spending, the chest is the budget left. It is built on what the app already knows; only what it cannot know is new.
+
+- **Reused, not duplicated:** loans (`loans`), the overall budget (`budgets`), the salary (Settings `salarySource`), bank balances and card dues (`netWorth` in `CardDues.js`).
+- **New table `assets`** (schema v11): `type`, `label`, `value`, `updated_at`, `created_at`. Types: fixed/recurring deposit, mutual funds, shares, gold, provident fund or pension, home or land, vehicle, other. **Bank accounts and cash are not asset types**: they come from Banks and cards, and counting them again would inflate net worth.
+- **Two optional loan columns:** `interest_rate` (yearly percent) and `started_at` (first EMI date). Old loans have them empty; nothing is guessed.
+- **Settings (not DB):** `voyageGentle` (default on), `voyagePreviousTier`, `voyageIncome` (typed take-home, used when no salary has been seen), `voyageSetupDone`. They travel in a backup; the file cannot set anything else.
+- **Backup/restore** includes `assets`; an older backup without it still restores. "Delete all data" empties it.
+- **Validation** (`services/Assets.js`): a known type, a name of 1 to 40 letters, a finite value from 0 to 1e12. Refused before anything is written.
+- **Onboarding (Android)** gained one step between SMS and history: the payment-notification disclosure with "Continue to settings" or "Not now". The alert permission is asked there too, so skipping SMS does not skip it.
