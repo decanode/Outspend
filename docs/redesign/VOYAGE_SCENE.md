@@ -1,0 +1,103 @@
+# Voyage scene (Phase 4): contract
+
+The designed scene is `src/voyage/scene.source.html` (a copy of the approved `live2.html` sample). The app shows
+**that same code** inside a sandboxed WebView, so what the user sees is exactly what was approved. Nothing is
+redrawn or re-animated in React Native.
+
+## Why a WebView
+
+Re-writing about 900 lines of SVG drawing and per-frame animation as react-native-svg components would drift from
+the approved look and run slowly on low-end phones. `react-native-webview` is the Expo-recommended WebView. The scene
+loads from a string (`source={{ html }}`), has no network access (a CSP of `default-src 'none'`), cannot navigate,
+and can read nothing from the phone. Everything the user's money data does is outside it: React Native sends it a
+small config object and nothing comes back except taps.
+
+## Files and owners
+
+| File | Owner | What |
+|---|---|---|
+| `src/voyage/scene.source.html` | Agent SCENE | the approved scene, minus the sample chrome, plus the API below |
+| `scripts/buildVoyageScene.mjs` | Agent SCENE | turns the source into `src/voyage/sceneHtml.js` (a string module) |
+| `src/voyage/sceneHtml.js` | generated | never edited by hand |
+| `src/voyage/sceneConfig.js` | Agent APP | pure: VoyageState to scene config; accessible summary text |
+| `src/components/voyage/VoyageScene.js` | Agent APP | the WebView wrapper |
+| `src/components/voyage/VoyagePlayground.js` | Agent APP | developer-only screen to try every state |
+| `scripts/voyageCompare.mjs` | Agent CHECK | pixel comparison of two scene URLs |
+| `__tests__/voyageScene.test.js` | Agent APP | tests for the pure parts and the HTML safety rules |
+
+## The API inside the scene (`window.Voyage`)
+
+```
+Voyage.set(config)    // apply or replace; weather changes blend over about 1.5 s, tier/leaks/chest change at once
+Voyage.pause(on)      // true stops the animation loop and keeps the last frame; false resumes
+Voyage.cheer()        // the same as tapping the boat
+```
+
+`config`:
+
+| key | type | meaning |
+|---|---|---|
+| `tier` | integer 0 to 10 | the boat (0 log raft ... 10 cruise liner) |
+| `leaks` | array of up to 3 | `{ stage: 0..5, size: 0..1, pressure: 0..1 }`, biggest first |
+| `coins` | number 0 to 1 | how full the treasure chest is |
+| `weather` | `'calm' \| 'breezy' \| 'choppy' \| 'storm' \| 'whirl'` | the sea |
+| `night` | boolean | night look for calm, breezy and choppy; storm and whirl keep their own look |
+| `reduceMotion` | boolean | draw one still frame and stop the loop |
+
+- `leaks[i].size`: 0.5 is the sample's size; the hole radius is `sampleRadius * (0.75 + 0.5 * size)`. Smaller below 0.5.
+- `leaks[i].pressure`: how hard the jet sprays; omitted means the sample's own value for that leak (1, 0.78, 0.6).
+- `leaks[i].stage`: boards nailed on, 0 to 4; 5 is sealed and painted (a closed loan).
+- `breezy` is the midpoint of the `calm` and `choppy` presets (numbers averaged, colours mixed 50/50). It is the only
+  new look; the other four are exactly as designed.
+- Messages out, through `window.ReactNativeWebView.postMessage(JSON.stringify(m))`: `{ "type": "ready" }` once the
+  first frame is drawn, `{ "type": "cheer" }` when the boat is tapped. Nothing else is ever sent.
+
+## Test parameters (kept exactly as in the sample)
+
+The page also reads `?tier=&leaks=&paid=&gold=&state=&freeze=` from its URL, with the sample's meaning
+(`leaks` is a count, `paid` 0..1 sets the stage like the sample, `gold` 0..1, `state` one of calm, choppy, storm,
+whirl, night, `freeze` seconds to simulate before drawing one still frame). With the same parameters the scene must
+draw **pixel for pixel** the same frame as `live2.html`. This is how Phase 4 is proved.
+
+## The only differences allowed from the sample
+
+1. The sample's chrome is removed: the hint line, the phone frame, status bar, date and pill, the bottom sheet, the
+   control panel, the sliders and buttons, the `@font-face` blocks.
+2. The `<svg>` fills the whole page (`100vw` by `100vh`, `viewBox="0 0 372 826"`, `preserveAspectRatio="xMidYMid slice"`).
+3. A strict CSP meta tag, no external references of any kind, no `eval`, no `fetch`, no `XMLHttpRequest`, no timers
+   other than `requestAnimationFrame`.
+4. The `window.Voyage` API, the two messages, and `breezy`.
+5. Page-visibility handling: the loop stops when `document.hidden`.
+
+**Everything else is forbidden to change**: the drawing, the colours, the animation maths, the order in which random
+numbers are drawn, the particle behaviour, the timings. If a change looks needed, stop and report; do not make it.
+
+## Ground rules for every agent
+
+- Do not commit, push, install or uninstall anything. Edit only the files you own.
+- No network calls of any kind, in code or in tests.
+- Keep wording plain and non-shaming. No hard-coded currency or country in logic.
+- Finish with a report of at most 200 words: what you changed, how you checked it, anything you are unsure of.
+- If something in this contract is unclear, say so in the report instead of guessing.
+
+## How "exactly the approved output" was proved
+
+`node scripts/voyageCompare.mjs --cases=full --level=0` draws the approved sample (`live2.html`) and the app's scene page
+with the same URL parameters in headless Chrome at 372 x 826, and compares every pixel. The sample's phone frame and
+overlays are hidden and it is pinned to a whole-pixel position first (otherwise its half-pixel offset moves every thin
+edge). The full set is 36 cases: all 11 boats, all 5 seas, the repair routine at 5 moments, 0 to 3 leaks, 5 chest
+levels, 6 board stages.
+
+Result: **35 of 36 cases are identical to the pixel at zero tolerance.** The one case that differs is the superyacht,
+because its helipad letter is drawn as three small rectangles instead of a web-font "H" (the font is not available in
+the app). Giving the original the same three rectangles makes that case identical too, so **36 of 36 match**. The
+letter is the only visual difference from the approved sample.
+
+Run it again after any edit to `scene.source.html`:
+1. `node scripts/buildVoyageScene.mjs` (regenerates `src/voyage/sceneHtml.js`; a test fails if they drift),
+2. `node scripts/voyageCompare.mjs --cases=full --level=0` (expect 1 failure only: tier 9, the letter).
+
+## Known notes
+- The scene stays hidden for a moment after it says "ready" so the default boat is never seen, then fades in.
+- The same config is never sent twice (it would restart parts of the scene).
+- `Voyage.cheer()` (used by the playground) does not send a message back; only a tap on the boat does.

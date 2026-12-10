@@ -6,6 +6,7 @@ import { Button, Chip, DateField, Field, Sheet } from '../ui'
 import { ListRow } from '../kit'
 import AccountSetup from '../accounts/AccountSetup'
 import AssetSheet from './AssetSheet'
+import VoyageScene from './VoyageScene'
 import { makeStyles, useTheme } from '../../theme/ThemeContext'
 import { formatMoney } from '../../regions'
 import { parseDateInput } from '../../utils/format'
@@ -29,7 +30,7 @@ const signed = (n) => `${n < 0 ? '-' : ''}${formatMoney(Math.abs(n))}`
  */
 export default function VoyageSetup({ onClose }) {
   const styles = useStyles()
-  const { colors } = useTheme()
+  const { colors, radius, spacing } = useTheme()
   const [step, setStep] = useState(1)
   const [facts, setFacts] = useState(null)
   const [tick, setTick] = useState(0)
@@ -165,7 +166,9 @@ export default function VoyageSetup({ onClose }) {
 
         {step === 5 ? (
           <View style={styles.revealWrap}>
-            <View style={styles.boat}><Ionicons name="boat-outline" size={56} color={colors.primary} /></View>
+            {reveal
+              ? <VoyageScene state={reveal} style={{ height: 360, borderRadius: radius.lg, overflow: 'hidden', alignSelf: 'stretch', marginBottom: spacing.lg }} />
+              : <View style={styles.boat}><Ionicons name="boat-outline" size={56} color={colors.primary} /></View>}
             {reveal ? (
               <>
                 <Text style={styles.revealTitle}>Your boat is a {reveal.tierName}</Text>

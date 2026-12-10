@@ -38,6 +38,7 @@ import NotificationAccessSheet from '../components/notifications/NotificationAcc
 import useNotificationAccess from '../components/notifications/useNotificationAccess'
 import NotificationDebug from './NotificationDebug'
 import VoyageSetup from '../components/voyage/VoyageSetup'
+import VoyagePlayground from '../components/voyage/VoyagePlayground'
 import { clearQueue, clearDebugLog, isDebugBuild } from '../native/NotificationCapture'
 import { notificationStatusLine } from '../services/NotificationAccess'
 
@@ -121,6 +122,7 @@ export default function Settings({ navigation }) {
   const notif = useNotificationAccess()
   const [showNotif, setShowNotif] = useState(false)
   const [showNotifDebug, setShowNotifDebug] = useState(false)
+  const [showPlayground, setShowPlayground] = useState(false)
   const [showVoyage, setShowVoyage] = useState(false)
   const [debugBuild, setDebugBuild] = useState(false)
   useEffect(() => { isDebugBuild().then(setDebugBuild) }, [])
@@ -299,6 +301,7 @@ export default function Settings({ navigation }) {
           <NavRow icon="notifications-outline" title="Payment notifications" subtitle={notificationStatusLine(notif)} onPress={() => setShowNotif(true)} />
         ) : null}
         {notif.available && debugBuild ? <NavRow icon="bug-outline" title="Notification samples (developer)" onPress={() => setShowNotifDebug(true)} /> : null}
+        {debugBuild ? <NavRow icon="boat-outline" title="Voyage playground (developer)" onPress={() => setShowPlayground(true)} /> : null}
         {ios ? null : <NavRow icon="calendar-outline" title="Change history start date" onPress={() => setShowRange(true)} />}
         <NavRow icon="pricetags-outline" title="Manage merchant rules" onPress={() => setShowRules(true)} />
         <NavRow icon="mail-unread-outline" title={skippedCount > 0 ? `Review skipped messages (${skippedCount})` : 'Review skipped messages'} onPress={() => setShowSkipped(true)} />
@@ -456,6 +459,7 @@ export default function Settings({ navigation }) {
       {showNotif ? <NotificationAccessSheet enabled={notif.enabled} onClose={() => { setShowNotif(false); notif.refresh() }} /> : null}
       {showVoyage ? <VoyageSetup onClose={() => { setShowVoyage(false); reload() }} /> : null}
       {showNotifDebug ? <NotificationDebug onClose={() => setShowNotifDebug(false)} /> : null}
+      {showPlayground ? <VoyagePlayground onClose={() => setShowPlayground(false)} /> : null}
       {showSkipped ? <SkippedMessages onClose={() => setShowSkipped(false)} onChanged={reload} /> : null}
       {showRules ? <MerchantRules onClose={() => setShowRules(false)} /> : null}
     </View>

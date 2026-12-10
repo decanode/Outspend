@@ -94,4 +94,4 @@ T23 done (2026-11-28): I-L-4 and locked-link handling, I-T12-2, I-T6-2, I-T7-1 f
 - 2026-12-01 1.5.2 (code 8) installed on the Android test phone in place; the owner confirmed a backup first. App not opened or tested by the lead.
 
 ## Voyage
-- Phase 1 (data): done. Phase 2 (pure state, 52 tests): done. Phase 3 (set-up steps, data loader, 25 tests): done. Schema v11, `assets`, loan fields, settings, backup/wipe, tests, onboarding payment-notification step.
+- Phase 1 (data): done. Phase 2 (pure state, 52 tests): done. Phase 3 (set-up steps, data loader, 25 tests): done. Phase 4 (scene, WebView, playground, pixel proof): built; device check in progress. Schema v11, `assets`, loan fields, settings, backup/wipe, tests, onboarding payment-notification step.
