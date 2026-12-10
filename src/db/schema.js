@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 11,
+  version: 12,
   tables: [
     tableSchema({
       // N19 the user's own borrowing. See services/Loans.js. Money passed on stays in pass_records.
@@ -30,7 +30,11 @@ export default appSchema({
       columns: [
         { name: 'type', type: 'string' },
         { name: 'label', type: 'string' },
-        { name: 'value', type: 'number' },
+        { name: 'value', type: 'number' }, // what it was worth on value_as_of, as typed
+        { name: 'monthly_amount', type: 'number', isOptional: true }, // a SIP, RD or pension top-up added every month
+        { name: 'day_of_month', type: 'number', isOptional: true }, // 1 to 31; a short month uses its last day
+        { name: 'rate', type: 'number', isOptional: true }, // yearly percent, for a deposit or fund that pays interest
+        { name: 'value_as_of', type: 'number', isOptional: true }, // when the value was typed; the growth is counted from here
         { name: 'updated_at', type: 'number' },
         { name: 'created_at', type: 'number' },
       ]

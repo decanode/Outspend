@@ -36,7 +36,7 @@ const sameAsSchema = (table, cols) => {
 }
 
 describe('schema migrations', () => {
-  test('schema is at v11', () => expect(schema.version).toBe(11))
+  test('schema is at v12', () => expect(schema.version).toBe(12))
 
   test('v10 -> v11 adds two optional loan columns and the assets table, nothing else', () => {
     const steps = stepsForMigration({ migrations, fromVersion: 10, toVersion: 11 })
@@ -45,7 +45,20 @@ describe('schema migrations', () => {
     expect(added).toEqual({ loans: [{ name: 'interest_rate', type: 'number', isOptional: true }, { name: 'started_at', type: 'number', isOptional: true }] })
     for (const c of added.loans) expect(schema.tables.loans.columns[c.name]).toMatchObject({ type: c.type, isOptional: true })
     expect(Object.keys(created)).toEqual(['assets'])
-    sameAsSchema('assets', created.assets)
+    // The table as it was created in v11; v12 added four optional columns to it.
+    expect(created.assets.map(c => c.name).sort()).toEqual(['created_at', 'label', 'type', 'updated_at', 'value'])
+  })
+
+  test('v11 -> v12 only adds four optional columns to assets', () => {
+    const steps = stepsForMigration({ migrations, fromVersion: 11, toVersion: 12 })
+    expect(steps.map(s => s.type)).toEqual(['add_columns'])
+    const { added } = collect(steps)
+    expect(Object.keys(added)).toEqual(['assets'])
+    expect(added.assets.map(c => c.name)).toEqual(['monthly_amount', 'day_of_month', 'rate', 'value_as_of'])
+    for (const c of added.assets) {
+      expect(c).toMatchObject({ type: 'number', isOptional: true })
+      expect(schema.tables.assets.columns[c.name]).toMatchObject({ type: 'number', isOptional: true })
+    }
   })
 
   test('v9 -> v10 only adds the optional account-matching columns', () => {

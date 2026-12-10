@@ -100,3 +100,58 @@ describe('backup and wipe', () => {
     expect(DEFAULT_SETTINGS).toMatchObject({ voyageGentle: true, voyagePreviousTier: null, voyageIncome: null, voyageSetupDone: false })
   })
 })
+
+describe('monthly additions (SIP, RD)', () => {
+  const { currentValue, dueCount, hasMonthly, hasRate } = require('../src/services/Assets')
+  const at = (y, m, d) => new Date(y, m - 1, d, 9).getTime()
+  const sip = { type: 'mutual_funds', label: 'SIP', value: 100000, monthly_amount: 5000, day_of_month: 5, value_as_of: at(2026, 1, 10) }
+
+  test('counts each monthly date after the value was typed, up to now', () => {
+    expect(dueCount(at(2026, 1, 10), at(2026, 4, 5), 5)).toBe(3) // 5 Feb, 5 Mar, 5 Apr
+    expect(dueCount(at(2026, 1, 10), at(2026, 4, 4), 5)).toBe(2)
+    expect(dueCount(at(2026, 1, 3), at(2026, 1, 20), 5)).toBe(1) // 5 Jan is after the 3rd
+    expect(dueCount(at(2026, 1, 5), at(2026, 1, 5), 5)).toBe(0)
+  })
+  test('day 31 uses the last day of a short month', () => {
+    expect(dueCount(at(2026, 1, 31), at(2026, 3, 1), 31)).toBe(1) // 28 Feb
+    expect(dueCount(at(2026, 1, 31), at(2026, 3, 31), 31)).toBe(2)
+  })
+  test('adds the monthly amount for each date, and says it is an estimate', () => {
+    const v = currentValue(sip, at(2026, 4, 6))
+    expect(v).toEqual({ value: 115000, added: 15000, months: 3, estimated: true })
+  })
+  test('a rate grows the balance by a twelfth of it each month', () => {
+    const rd = { type: 'fd_rd', label: 'RD', value: 0, monthly_amount: 1000, day_of_month: 1, rate: 12, value_as_of: at(2026, 1, 1) }
+    const v = currentValue(rd, at(2026, 3, 2)) // 1 Feb and 1 Mar
+    expect(v.value).toBeCloseTo(1000 * 1.01 + 1000, 2)
+    expect(v.months).toBe(2)
+  })
+  test('without a monthly amount the typed value is used as it is', () => {
+    expect(currentValue({ type: 'gold', label: 'Gold', value: 5000, value_as_of: at(2020, 1, 1) }, at(2026, 1, 1)))
+      .toEqual({ value: 5000, added: 0, months: 0, estimated: false })
+  })
+  test('older rows with no value_as_of count from their last update', () => {
+    const old = { type: 'fd_rd', label: 'RD', value: 1000, monthly_amount: 100, day_of_month: 1, updated_at: at(2026, 1, 15) }
+    expect(currentValue(old, at(2026, 3, 15)).value).toBe(1200)
+  })
+  test('bad numbers count as nothing and never throw', () => {
+    expect(currentValue({ value: NaN, monthly_amount: NaN }, Date.now()).value).toBe(0)
+    expect(currentValue(null, Date.now()).value).toBe(0)
+  })
+  test('totalAssets includes the growth', () => {
+    expect(totalAssets([sip, { type: 'gold', label: 'g', value: 1000 }], at(2026, 4, 6))).toBe(116000)
+  })
+  test('checks the new fields', () => {
+    const ok = { type: 'mutual_funds', label: 'SIP', value: 1, monthly_amount: 500, day_of_month: 5, rate: null }
+    expect(assetProblem(ok)).toBeNull()
+    expect(assetProblem({ ...ok, day_of_month: null })).toMatch(/day/)
+    expect(assetProblem({ ...ok, day_of_month: 32 })).toMatch(/day/)
+    expect(assetProblem({ ...ok, monthly_amount: -1 })).toMatch(/each month/)
+    expect(assetProblem({ ...ok, rate: 150 })).toMatch(/rate/)
+    expect(assetProblem({ ...ok, monthly_amount: null, day_of_month: null })).toBeNull()
+  })
+  test('which types can have a monthly amount or a rate', () => {
+    expect(hasMonthly('fd_rd') && hasMonthly('mutual_funds') && !hasMonthly('gold') && !hasMonthly('vehicle')).toBe(true)
+    expect(hasRate('fd_rd') && hasRate('ppf_epf_nps') && !hasRate('stocks')).toBe(true)
+  })
+})

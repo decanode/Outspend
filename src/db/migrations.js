@@ -3,6 +3,20 @@ import { schemaMigrations, addColumns, createTable } from '@nozbe/watermelondb/S
 export default schemaMigrations({
   migrations: [
     {
+      toVersion: 12,
+      steps: [
+        addColumns({
+          table: 'assets',
+          columns: [
+            { name: 'monthly_amount', type: 'number', isOptional: true },
+            { name: 'day_of_month', type: 'number', isOptional: true },
+            { name: 'rate', type: 'number', isOptional: true },
+            { name: 'value_as_of', type: 'number', isOptional: true },
+          ],
+        }),
+      ],
+    },
+    {
       toVersion: 11,
       steps: [
         addColumns({

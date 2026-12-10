@@ -485,3 +485,9 @@ Today is now the voyage. The animated scene fills the screen with the date, the 
 - **Add** shows only what fits the open page. Net worth: savings or bank account, cash, something I own, a loan, a credit card, ATM withdrawal, banks and cards from messages. Plans: budget, savings goal, subscription.
 - **Adjusting net worth:** tap an account to type its balance; tap a thing you own to change what it is worth (`AssetSheet`, the same sheet as the voyage set-up); tap a loan to update it.
 - Nothing was removed: every section and form is still there, only regrouped.
+
+### SIP, RD and pension top-ups on "Things you own" (schema v12)
+- An asset can carry `monthly_amount`, `day_of_month`, optional `rate` and `value_as_of` (all optional, additive migration v11 -> v12).
+- **Value now** = the value the user typed + one monthly amount for each due date after `value_as_of` (a short month uses its last day). With a yearly rate (deposits, provident fund) each month first grows the balance by rate/12. A SIP's market gain is not known, so only contributions count; the row is marked estimated. `Assets.currentValue()` is the one place this is worked out, and `totalAssets()` uses it, so the Money page, Today's boat and the set-up all agree.
+- **Editing the value** restarts the count: saving stores the typed figure with `value_as_of = now`. The form opens with the grown value filled in and says how much of it was added since the last time, so typing the statement figure corrects any drift.
+- **SIP/RD debits are not spending:** the payee matcher already files them as Investment (KindView), so they never reduce the safe-to-spend figure. The asset side is not linked to those payments: dates, not messages, drive the growth.
