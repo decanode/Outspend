@@ -427,3 +427,17 @@ Voyage shows the user's money as a boat at sea: the boat is net worth, a hole is
 - **Backup/restore** includes `assets`; an older backup without it still restores. "Delete all data" empties it.
 - **Validation** (`services/Assets.js`): a known type, a name of 1 to 40 letters, a finite value from 0 to 1e12. Refused before anything is written.
 - **Onboarding (Android)** gained one step between SMS and history: the payment-notification disclosure with "Continue to settings" or "Not now". The alert permission is asked there too, so skipping SMS does not skip it.
+
+### N23 Voyage state (Phase 2): `deriveVoyageState` in `services/Voyage.js`
+
+Pure. The caller passes `now`, the loans (each with `owed` now), `accountsNet` (netWorth().total), `assetsTotal`, and for the sea `budget` and `spent`. In Phase 6 these come from `safeToSpend()` (budget = `spendable`, spent = `spendable - left`), so the sea and the pot agree. "Month" is the pay period, so `dayOfPeriod` and `daysInPeriod` replace the calendar month.
+
+- **Net worth** = accounts net + manual assets - loans still owed. A loan paid through a card (`card_id`, not `in_card_dues: false`) is already inside that card's dues, so it is not taken off again, but its hole is still drawn.
+- **Tier**: highest tier whose threshold is reached (thresholds 25K, 1L, 5L, 10L, 25L, 50L, 75L, 1Cr, 5Cr, 10Cr, through `scaled()`). Up at once; down only when net worth is below 90% of the held tier's threshold, then to the tier net worth earns. Negative is tier 0. The first call (no earlier tier) announces nothing.
+- **Owed**: the lender's statement figure wins. Otherwise EMI * (1 - (1 + i)^-n) / i, with i = rate / 12 / 100 and n = months left (rounded up); with rate 0 or unknown, EMI * n. Flagged "estimated". No EMI or end date: unknown, counted as 0 and flagged.
+- **Hole**: one per open loan (not closed, end date not passed). radius = clamp(3 + 34 * sqrt(EMI / income), 3, 20); income unknown with an EMI counts as the whole income. jetPressure = clamp(rate / 20, 0.15, 1), 0.5 when the rate is unknown. patchProgress = 1 - owed / borrowed when both are known, else the share of the tenure passed, else 0 ("not known"). Boards = floor(progress * 5) up to 4; a closed loan is sealed (5). Biggest leak first; three shown, the rest counted.
+- **emiRatio** = EMIs / income; `leaksInCalm` when it reaches 1.
+- **Sea**: used = spent / budget, pace = used / (day / days). 100% used or more: whirlpool; 90% or more: storm warning; else calm under pace 0.85, breezy under 1.05, else choppy. No budget: calm and `noBudget`. Gentle mode caps the visual at choppy and never sets `sinking`; `rawSea` keeps the real one.
+- **Chest** = share of the budget left, 0 to 1.
+- **Events**: tierUp, tierDown, loanClosed (an open loan in the saved summary that is no longer open), monthRollover (period key changed).
+- **Salvage**: when the period changes and the previous one ended in a whirlpool, three days from the new period's start. The caller saves `summary` after each call and passes it back as `previous`; it carries `salvageUntil` so the three days survive restarts.
