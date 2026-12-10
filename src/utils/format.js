@@ -49,7 +49,7 @@ export const parseSignedAmount = (str) => {
 }
 
 export const SOURCE_LABELS = {
-  SMS: 'SMS', VERIFIED_SMS: 'SMS (verified)', MANUAL: 'Manual', VOICE: 'Voice', GMAIL: 'Email',
+  SMS: 'SMS', VERIFIED_SMS: 'SMS (verified)', NOTIFICATION: 'Auto: notification', VERIFIED_NOTIFICATION: 'Notification (verified)', MANUAL: 'Manual', VOICE: 'Voice', GMAIL: 'Email',
   PASS: 'Passing through', PASS_HAND: 'Entered by hand',
 }
 

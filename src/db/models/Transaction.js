@@ -39,4 +39,5 @@ export default class Transaction extends Model {
   @field('category_sub') category_sub
   @field('pass_amount') pass_amount
   @field('gain_amount') gain_amount
+  @field('link_source') link_source
 }

@@ -240,3 +240,12 @@ Problem: money borrowed, passed to a person, returned and repaid shows as spendi
 - 2026-11-29, N19: the Today pot is a glass pot holding a heap of gold coins (replaces the liquid wave). The dark box behind the amount is gone: the amount stays inside the pot as white writing with a thin indigo edge (owner chose this over an amount below the pot). Levels, amounts and when coins play are unchanged (N18).
 - Coins carry the home currency symbol when it is a single character. Coin colours are the same in light and dark (`coinColors` in `theme/tokens.js`).
 - Money in: top coins hop while the heap grows, the pot gives a little, flying coins leave a faint trail, glints at the end. Money out: the pot rocks, the heap gets lower. At rest: up to three coins twinkle while Today is in view. Reduce motion turns all of it off.
+
+### Round 8 (added 2026-11-30, owner request): the app works out which account a payment used
+- N21: after setup, Today asks first to set up banks and cards (dismissable with "Later"). The "Banks and cards" page is also under Money, Add, "Banks and cards from messages".
+- For a bank account: bank name, short names, account number endings, optional debit card endings, optional balance. For a credit card: bank name, short names, card ending, optional limit and amount owed.
+- Endings and banks seen in saved messages are offered for one-tap prefill. Nothing is added until the user saves.
+- Saved messages are linked when accounts are added or edited; new messages are linked as they arrive.
+- Money shows, under each account and card, what was spent, the income and the number of payments in the current pay cycle or month, and how many payments have no account.
+- A blank balance is "not set": the account is left out of "money you have" until a balance is typed. A card limit is optional.
+- The bank list lives in `src/regions/banks.js` (India). Other countries type the bank name. Everything runs on the phone.

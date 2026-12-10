@@ -18,7 +18,7 @@ import { createRule } from '../data/rules'
 import { suggestPattern } from '../services/RuleEngine'
 import { formatMoney } from '../services/Analytics'
 import { DEFAULT_FILTERS, filterTransactions, hasActiveFilters, spentIn } from '../services/LedgerFilter'
-import { periodStart, accountOptions, activeFilterChips, daySections, rowKind, rowSubtitle, chartsLinkToken } from '../services/ActivityView'
+import { periodStart, accountOptions, activeFilterChips, daySections, rowKind, rowSubtitle, amountLook, chartsLinkToken } from '../services/ActivityView'
 import { watch, col } from '../data/util'
 import { parseTags } from '../services/Planning'
 import { afterChange } from '../services/PostChange'
@@ -65,9 +65,9 @@ const SwipeAction = ({ side, label, icon, danger, onPress, close }) => {
 const Row = React.memo(function Row({ item, onOpen, onCategory, onDelete }) {
   const styles = useStyles()
   const { colors } = useTheme()
-  const incoming = item.type !== 'DEBIT'
+  const { sign, gain } = amountLook(item)
   const transfer = rowKind(item) !== 'normal' // dimmed with the muted color, which stays readable
-  const amount = `${incoming ? '+' : '-'}${formatMoney(item.amount, item.currency)}`
+  const amount = `${sign}${formatMoney(item.amount, item.currency)}`
   const subtitle = rowSubtitle(item)
   return (
     <ReanimatedSwipeable
@@ -106,7 +106,7 @@ const Row = React.memo(function Row({ item, onOpen, onCategory, onDelete }) {
           {item.notes ? <Text style={styles.notes} numberOfLines={1}>{item.notes}</Text> : null}
           {item.tags ? <Text style={styles.rowSub}>{item.tags.split(',').map(t => `#${t}`).join(' ')}</Text> : null}
         </View>
-        <Text style={[styles.amount, incoming && styles.incoming, transfer && styles.dim]}>{amount}</Text>
+        <Text style={[styles.amount, gain && styles.incoming, transfer && styles.dim]}>{amount}</Text>
       </TouchableOpacity>
     </ReanimatedSwipeable>
   )

@@ -8,7 +8,7 @@ import { Section, useMoneyStyles, useToneColor } from './parts'
 const ICONS = { SAVINGS: 'business-outline', WALLET: 'wallet-outline', CASH: 'cash-outline' }
 
 /** Account, cash pocket and card rows, then anything about them that needs a decision. */
-export default function AccountsSection({ summary, atm, onAccount, onCard, onUnmatched, onAtmHistory }) {
+export default function AccountsSection({ summary, activity, onUnlinked, atm, onAccount, onCard, onUnmatched, onAtmHistory }) {
   const styles = useMoneyStyles()
   const tone = useToneColor()
   const { accountRows, cardRows, unmatched, unmatchedCash } = summary
@@ -16,21 +16,30 @@ export default function AccountsSection({ summary, atm, onAccount, onCard, onUnm
   const anyHistory = atm.candidates.length > 0 || atm.applied.length > 0
   if (!accountRows.length && !cardRows.length && !anyHistory) return null
 
-  const status = (s) => <Text style={{ color: tone(s.tone) }}>{s.text}</Text>
+  const status = (s, id) => (
+    <Text style={{ color: tone(s.tone) }}>
+      {s.text}
+      {activity && activity.byId[id] ? <Text style={{ color: tone('mute') }}>{`\n${activity.byId[id].line}`}</Text> : null}
+    </Text>
+  )
 
   return (
     <Section>
       {accountRows.map(r => (
-        <ListRow key={r.id} icon={ICONS[r.account.type] || 'wallet-outline'} title={r.account.name} subtitle={status(r.status)}
-          trailing={signedMoney(r.balance)} onPress={() => onAccount(r.id)} />
+        <ListRow key={r.id} icon={ICONS[r.account.type] || 'wallet-outline'} title={r.account.name} subtitle={status(r.status, r.id)}
+          trailing={r.account.no_balance ? 'Not set' : signedMoney(r.balance)} onPress={() => onAccount(r.id)} />
       ))}
       {cardRows.map(r => {
         const due = dueAmount(r.due.outstanding)
         return (
-          <ListRow key={r.id} icon="card-outline" title={r.card.name} subtitle={status(r.status)}
+          <ListRow key={r.id} icon="card-outline" title={r.card.name} subtitle={status(r.status, r.id)}
             trailing={due.text} trailingColor={tone(due.tone)} onPress={() => onCard(r.id)} />
         )
       })}
+      {activity && activity.unlinked > 0 && (accountRows.some(r => r.account.type !== 'CASH') || cardRows.length > 0) ? (
+        <ListRow icon="help-circle-outline" onPress={onUnlinked} title={`Payments with no account (${activity.unlinked})`}
+          subtitle={`${activity.label}. Add the missing account, or open a payment and choose one.`} />
+      ) : null}
       {unmatched.length > 0 ? (
         <View style={styles.box}>
           <ListRow icon="alert-circle-outline" divider={false} onPress={onUnmatched}

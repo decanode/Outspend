@@ -24,11 +24,21 @@ export const hasActiveFilters = (f) =>
 export const matchesAccount = (t, account) =>
   account === UNASSIGNED ? !t.account_id && !t.card_id : t.account_id === account || t.card_id === account
 
+/**
+ * The Type filter. "Income" is what counts as income, not every incoming message: transfers, card
+ * bill payments, loans received and credits on a card are left out.
+ */
+const matchesType = (t, type) => {
+  if (type !== 'CREDIT') return t.type === type
+  if (t.card_id) return false
+  return (t.type === 'CREDIT' && effectiveKind(t) === KIND.INCOME) || gainOf(t) > 0
+}
+
 export const filterTransactions = (txs, f) => {
   const q = (f.query || '').trim().toLowerCase()
   return txs.filter(t => {
     if (t.timestamp < f.from) return false
-    if (f.type !== 'ALL' && t.type !== f.type) return false
+    if (f.type !== 'ALL' && !matchesType(t, f.type)) return false
     // An investment return with a profit part is also found under Profit.
     if (f.category && (t.category || UNCATEGORIZED) !== f.category && !(f.category === PROFIT_CATEGORY && gainOf(t) > 0)) return false
     if (f.account && !matchesAccount(t, f.account)) return false

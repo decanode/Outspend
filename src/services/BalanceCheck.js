@@ -36,7 +36,7 @@ export const latestStatedBalance = (account, txs, region = getRegion()) => {
  *         'none'           no last4, a cash account, or no balance in any message
  */
 export const balanceCheck = (account, txs, { accounts = [], cards = [] } = {}) => {
-  if (!account.last4 || account.type === 'CASH') return { status: 'none' }
+  if (!account.last4 || account.type === 'CASH' || account.no_balance) return { status: 'none' }
   if ([...accounts, ...cards].some(o => o.id !== account.id && o.last4 === account.last4)) return { status: 'ambiguous' }
   const stated = latestStatedBalance(account, txs)
   if (!stated) return { status: 'none' }

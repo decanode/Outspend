@@ -1,6 +1,6 @@
 // Card dues (N9) and net worth. outstanding = opening due + all card spend - payments and credits.
 import { accountBalance, isTransfer } from './Analytics'
-import { isCardPaymentText } from './TransferDetector'
+import { isCardPaymentText, isCardReceiptNotice } from './TransferDetector'
 import { isForeignCurrency } from '../regions'
 import { heldDeduction } from './PassThrough'
 
@@ -17,6 +17,7 @@ const movements = (card, txs) => {
     .map(t => {
       if (t.type === 'REFUND') return { t, at: t.timestamp, kind: 'credit' }
       if (t.type === 'CREDIT') return { t, at: t.timestamp, kind: 'payment' }
+      if (isCardReceiptNotice(t.raw_text)) return { t, at: t.timestamp, kind: 'payment' }
       return isCardPaymentText(t.raw_text)
         ? { t, at: t.timestamp, kind: 'payment', notice: true }
         : { t, at: t.timestamp, kind: 'spend' }
@@ -68,7 +69,7 @@ export const cardDue = (card, txs) => {
  */
 const unmatchedWithdrawals = (accounts, txs) => {
   const pockets = new Map(accounts.filter(a => a.type === 'CASH').map(a => [a.id, a]))
-  const banks = accounts.filter(a => a.type !== 'CASH')
+  const banks = accounts.filter(a => a.type !== 'CASH' && !a.no_balance)
   return txs.filter(t => {
     if (t.is_deleted || t.account_id || t.card_id || t.type !== 'DEBIT' || !isTransfer(t) || isForeignCurrency(t)) return false
     const pocket = pockets.get(t.to_account_id)
@@ -83,14 +84,14 @@ const unmatchedWithdrawals = (accounts, txs) => {
  * `passing` = N10 record summaries: money held for lenders is not yours (see heldDeduction).
  */
 export const netWorth = ({ accounts, cards, txs, passing = [] }) => {
-  const balances = accounts.map(a => ({ id: a.id, type: a.type, balance: round(accountBalance(a, txs)) }))
+  const balances = accounts.map(a => ({ id: a.id, type: a.type, unknown: !!a.no_balance, balance: round(accountBalance(a, txs)) }))
   const unmatched = unmatchedWithdrawals(accounts, txs)
   const unmatchedById = new Set(unmatched.map(t => t.id))
   // A reversed withdrawal has already left the pocket again, so it is no longer counted twice.
   const reversed = txs.filter(t => !t.is_deleted && t.type === 'REFUND' && !t.account_id && t.to_account_id && isTransfer(t) &&
     unmatchedById.has(t.linked_transaction_id))
   const unmatchedCash = round(unmatched.reduce((s, t) => s + t.amount, 0) - reversed.reduce((s, t) => s + t.amount, 0))
-  const assets = round(balances.reduce((s, a) => s + (a.type === 'CASH' ? Math.max(a.balance, 0) : a.balance), 0) - unmatchedCash)
+  const assets = round(balances.reduce((s, a) => (a.unknown ? s : s + (a.type === 'CASH' ? Math.max(a.balance, 0) : a.balance)), 0) - unmatchedCash)
   const cardDues = cards.map(c => ({ id: c.id, ...cardDue(c, txs) }))
   const dues = round(cardDues.reduce((s, d) => s + d.outstanding, 0))
   const lenders = heldDeduction(passing, cardDues)

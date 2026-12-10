@@ -173,3 +173,11 @@ Small reversible choices for loans and subscription states (details in LOGIC.md 
 | D-P-1 | 2026-11-29 | Owner | Amount stays inside the pot, without a box (option A) | The dark box looked wrong |
 | D-P-2 | 2026-11-29 | Owner | A heap of coins instead of liquid | Looks like money in a pot |
 | D-P-3 | 2026-11-29 | Lead | Drawn with react-native-svg and Animated only, no new library | Keeps the app small and offline |
+
+## Account matching (2026-11-30)
+| ID | Date | By | Decision | Why |
+|---|---|---|---|---|
+| D-A-1 | 2026-11-30 | Lead | Leave a payment unlinked when more than one account could be meant | A wrong account is worse than none |
+| D-A-2 | 2026-11-30 | Lead | The balance is optional at setup; "not set" is left out of totals | A blank must not read as zero |
+| D-A-3 | 2026-11-30 | Lead | A hand-picked account is never changed by the app | The user's choice wins |
+| D-A-4 | 2026-11-30 | Lead | The setup request is a card on Today that can be put away, not a blocking screen | The app stays usable without accounts |

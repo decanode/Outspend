@@ -1,5 +1,6 @@
 import { smsExternalId } from '../utils/hash'
 import { getRegion, tokenToCurrency, parseNumber, numberPattern } from '../regions'
+import { isCardReceiptNotice } from './TransferDetector'
 import { ALL_TOKENS, CURRENCIES, CODE_PATTERN } from '../regions/currencies'
 
 // What counts as a money movement is decided by the region's SMS profile (sender format,
@@ -197,11 +198,13 @@ const SALARY_INFLOW = /\b(?:salary|payroll|neft credit|imps credit|(?:transferre
  * `amount` is the figure found in a rejected message (when there is one), so the user can review
  * and add it by hand.
  *
+ * options.notification: the text is a payment notification (sender is the app's package name): the sender check
+ * is skipped and the source is NOTIFICATION. options.merchantHint is a payee an app's own rule found.
  * options.shared: the text was handed over by the user (iPhone share sheet) and has no sender. The
  * sender check is skipped, and the id depends only on the text, so sharing it twice adds it once.
  */
 export const analyzeSms = (sender, body, timestamp, region = getRegion(), options = {}) => {
-  if (!options.shared && !isTransactionalSender(sender, region)) return { reject: 'not_bank_sender' }
+  if (!options.shared && !options.notification && !isTransactionalSender(sender, region)) return { reject: 'not_bank_sender' }
   if (!body) return { reject: 'no_amount' }
   const c = compile(region)
 
@@ -237,9 +240,11 @@ export const analyzeSms = (sender, body, timestamp, region = getRegion(), option
     // anyone else, a payment, or an autopay is money out.
     type = SALARY_INFLOW.test(withoutBalance) ? 'CREDIT' : 'DEBIT'
   }
+  // "Payment ... posted to your card" has no word for money in, but it is not money going out.
+  if (type !== 'REFUND' && isCardReceiptNotice(body)) type = 'CREDIT'
   if (!type) return { reject: 'no_direction', ...hint }
 
-  const merchant = extractMerchant(withoutBalance, type, region)
+  const merchant = options.merchantHint || extractMerchant(withoutBalance, type, region)
 
   return {
     tx: {
@@ -248,10 +253,10 @@ export const analyzeSms = (sender, body, timestamp, region = getRegion(), option
       merchant: merchant || 'Unknown Vendor',
       type,
       timestamp,
-      source: 'SMS',
+      source: options.notification ? 'NOTIFICATION' : 'SMS',
       raw_text: body,
       needs_review: !merchant,
-      external_id: options.shared ? smsExternalId('SHARED', 0, body) : smsExternalId(sender, timestamp, body),
+      external_id: options.shared ? smsExternalId('SHARED', 0, body) : smsExternalId(options.notification ? `notification:${sender}` : sender, timestamp, body),
       last4: extractLast4(withoutBalance),
       payment_mode: detectPaymentMode(withoutBalance, region),
       vpa: extractVpa(withoutBalance, region),

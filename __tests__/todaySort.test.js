@@ -6,7 +6,7 @@ import { mergeDuplicateWithUndo, undoMerge } from '../src/data/duplicates'
 import { createRule, fetchRules } from '../src/data/rules'
 import { col, toPlain } from '../src/data/util'
 import { buildSortQueue, sortSummary, likelyCategories } from '../src/services/SortQueue'
-import { potLine, budgetInvite, flagNotes, workingRows, paydayLine, todaySpends } from '../src/services/TodayText'
+import { potLine, budgetInvite, flagNotes, workingRows, workingSteps, paydayLine, todaySpends } from '../src/services/TodayText'
 import { safeToSpend } from '../src/services/SafeToSpend'
 
 const DAY = 86400000
@@ -147,6 +147,18 @@ describe('today wording', () => {
     const notes = flagNotes({ ...base, flags: { salaryLate: true, lateHorizonDays: 7, partialPeriod: false } })
     expect(notes[0]).toContain('next 7 days')
     expect(flagNotes(base)[0]).toContain('Payments are tracked from')
+  })
+
+  test('the working is three steps that add up', () => {
+    const r = run([spend(100, 3), spend(40)])
+    const [free, left, today] = workingSteps(r)
+    const n = (row) => Number(row.value.replace(/[^0-9.]/g, ''))
+    expect(n(free.rows[free.rows.length - 1])).toBe(r.spendable)
+    expect(n(left.rows[0]) - n(left.rows[1])).toBeCloseTo(n(left.rows[2]), 2)
+    expect(n(left.rows[2])).toBe(r.left)
+    expect(n(today.rows[0]) - n(today.rows[1])).toBe(n(today.rows[2]))
+    expect(n(today.rows[2])).toBe(r.safeToday)
+    expect(potLine(r)).toContain('a day')
   })
 
   test('working rows and payday', () => {

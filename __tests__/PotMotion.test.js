@@ -197,9 +197,9 @@ test('each movement of coins lasts about two seconds', () => {
 
 test('the share in words rounds down', () => {
   const share = (fill) => potShare({ pot: { fill } })
-  expect(share(1)).toBe('100% of your pot left')
-  expect(share(0.999)).toBe('99% of your pot left')
-  expect(share(0.29)).toBe('29% of your pot left')
-  expect(share(0.001)).toBe('Less than 1% of your pot left')
-  expect(share(0)).toBe('0% of your pot left')
+  expect(share(1)).toBe('100% of your spending money is left')
+  expect(share(0.999)).toBe('99% of your spending money is left')
+  expect(share(0.29)).toBe('29% of your spending money is left')
+  expect(share(0.001)).toBe('Less than 1% of your spending money is left')
+  expect(share(0)).toBe('0% of your spending money is left')
 })

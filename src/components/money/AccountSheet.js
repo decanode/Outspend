@@ -7,7 +7,7 @@ import { formatMoney } from '../../regions'
 import { useMoneyStyles, useToneColor } from './parts'
 
 /** One account or the cash pocket: balance check, adjust or count, view, edit. Mount only while open. */
-export default function AccountSheet({ row, onClose, onAdjust, onUseBank, onView, onEdit, onWithdrawal, onUsePocket }) {
+export default function AccountSheet({ row, activity, onClose, onAdjust, onUseBank, onView, onEdit, onWithdrawal, onUsePocket }) {
   const styles = useMoneyStyles()
   const tone = useToneColor()
   const [input, setInput] = useState('')
@@ -25,8 +25,9 @@ export default function AccountSheet({ row, onClose, onAdjust, onUseBank, onView
 
   return (
     <Sheet visible onClose={onClose} title={account.name}>
-      <Text style={styles.big}>{signedMoney(balance)}</Text>
+      <Text style={styles.big}>{account.no_balance ? 'Balance not set' : signedMoney(balance)}</Text>
       <Text style={[styles.text, { color: tone(status.tone) }]}>{status.text}</Text>
+      {activity && activity.byId[account.id] ? <Text style={styles.note}>{activity.byId[account.id].line}</Text> : null}
 
       {check && check.status === 'gap' ? (
         <View style={styles.box}>

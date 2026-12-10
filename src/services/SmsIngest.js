@@ -103,6 +103,26 @@ export const handleIncomingSms = (msg) =>
   })
 
 /**
+ * Save payment notifications read by the listener (already turned into messages by NotificationParser).
+ * Same path as a received SMS: parse, find repeats, save, then the usual checks and name prompts.
+ */
+export const handleNotificationMessages = (messages) =>
+  enqueue(async () => {
+    const settings = await getSettings()
+    if (!settings.isOnboarded) return null
+    const r = await ingestMessages(messages, { via: 'NOTIFICATION' })
+    await logSkipped(r.skippedDetails)
+    if (r.created || r.merged || r.duplicates) {
+      await checkCardLimits().catch(e => console.error('Card limit check failed', e))
+      await afterLiveCapture(r.createdTx)
+    }
+    for (const tx of r.needsReview) {
+      await notifyNeedsName(tx).catch(e => console.error('Could not send notification', e))
+    }
+    return r
+  })
+
+/**
  * Add a message the user shared or pasted, or one queued by the iPhone background action (queued: true,
  * now = when it arrived). Same path as a received SMS, minus the sender check. Returns the ingest result,
  * or null when the app is not set up; created/merged are both 0 when the message was added before.

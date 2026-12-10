@@ -390,3 +390,28 @@ Tests: __tests__/loans.test.js (includes the v8 -> v9 upgrade: totals and balanc
 - The number of coins is decoration. It stands for no number of rupees or other money.
 - Only coins near the top hop, and only while the drawn level is moving. Each coin is memoised, so buried coins are not drawn again from JavaScript.
 - Twinkles use the native driver and stop when Today is covered or out of view, while coins play, or with reduce motion on.
+
+## Card bill payment seen from the card (2026-11-30)
+- `isCardCreditText`: a payment credited to a credit card, by wording. Refund, reversal, cashback, reward, salary, dispute and chargeback wordings are excluded.
+- It marks new rows as transfers. `effectiveKind` also applies it to saved credits that have no transfer flag and no chosen kind, so old rows stop counting as income. A user's choice ('NOT' or a kind) still wins.
+- A new bill receipt with no payee rule is named "Card bill payment" and is not put in the naming queue, so no "Who was this from?" notification.
+- Shown without "+" and without the income colour; "Card bill paid" and "Card paid" replace "Received" and "Received in".
+- Green is used only for money earned or given back. The Activity "Income" filter lists only what counts as income (no transfers, loans received or card credits; investment profit is included).
+
+## N21: account matching (2026-11-30, services/AccountMatcher.js)
+- Evidence: the endings the message names (3 to 6 digits, with their wording: account, debit card, credit card, card) and the bank named by the sender id or the text. Payment addresses (name@bank) are ignored. Longer bank names are read first.
+- With an ending: it must match an account (account number or debit card) or card of the right kind. If several match, the named bank must single one out. A sender that names another listed bank rules a candidate out.
+- Only the first account named is considered (a later one is usually the other side). A debit card also accepts the account named after it. For a bank debit paying a card bill, the bank account wins.
+- A message naming an ending that is not set up stays unlinked, even if the bank has one account.
+- With no ending: linked only when exactly one account or card of the named bank fits the wording.
+- `transactions.link_source`: AUTO (the app; may change when accounts change) or USER (hand-picked; never changed). Links made before this version have no mark and are kept while their account exists.
+- Cash accounts and entries without a bank message are never matched.
+
+## Card receipt notices, replaces the earlier wording list (2026-12-01)
+- `isCardReceiptNotice`: the text has a payment word, and one sentence (not a "pay your bill" footer) says it arrived (credited, received, posted, applied, thank you for payment) with the card as destination. "On/against your card" counts only when no shop ("at ...") is named. Refund, reversal, cashback, reward, salary, dispute, order, purchase, debit card, money debited and credits into an account are excluded.
+- A parsed money-out row that is such a notice is read as money in. Saved money-out rows of this kind count as a payment on the card, not as spending.
+- Any credit on a saved card, with no transfer flag and no chosen kind, counts as a transfer: never income. The user's chosen kind still wins.
+
+## N22: payment notifications (Android, 1.6.0)
+
+See `docs/notification-access.md`. A payment notification from a listed app is turned into a message (`notification: true`, sender = package) and goes through the same `planIngest` as an SMS; source `NOTIFICATION`. `DuplicateGuard.compareMessages` merges a notification with a bank text for the same amount within 3 minutes (`CROSS_SOURCE`, only when the payee does not contradict, and only once per pair); two notifications never merge without a shared reference. No server, no remote rules: the allowlist and rules are on the phone.

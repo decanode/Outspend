@@ -21,7 +21,8 @@ export const potLine = (result) => {
       : `${formatMoney(shortfall)} past the plan ${through}. A new period starts fresh.`
   }
   if (pot.carefulBecause === 'empty') return `Nothing left to spend ${through}. A new period starts fresh.`
-  const money = `${formatMoney(left)} left ${until}.`
+  const days = daysLeft === 1 ? '1 day' : `${daysLeft} days`
+  const money = daysLeft <= 1 ? `${formatMoney(left)} left for today.` : `${formatMoney(left)} left for the next ${days} (${until}), about ${formatMoney(result.todayAllowance)} a day.`
   if (pot.carefulBecause === 'today') {
     const extra = overToday > 0 ? ` You went ${formatMoney(overToday)} past today's share, so the coming days adjust.` : ''
     return `Today's share is used up. ${money}${extra}`
@@ -34,8 +35,8 @@ export const potLine = (result) => {
 export const potShare = (result) => {
   const fill = result.pot.fill
   const percent = Math.floor(fill * 100 + 1e-9)
-  if (fill > 0 && percent < 1) return 'Less than 1% of your pot left'
-  return `${percent}% of your pot left`
+  if (fill > 0 && percent < 1) return 'Less than 1% of your spending money is left'
+  return `${percent}% of your spending money is left`
 }
 
 /** Shown instead of the pot when there is nothing to measure against. */
@@ -65,19 +66,53 @@ export const flagNotes = (result) => {
 }
 
 /** The "how is this worked out" rows: [{ label, value }]. Needs an available result. */
-export const workingRows = (result) => {
+export const workingRows = (result) => workingSteps(result).flatMap(step => step.rows)
+
+/**
+ * The same working as a short sum in three steps, in plain words:
+ * [{ title, hint, rows: [{ label, value, sign: '' | '-' | '=', strong }] }]. Every figure is taken
+ * from the result, and each step adds up exactly.
+ */
+export const workingSteps = (result) => {
   const i = result.inputs
+  const bills = i.reservedBills + i.paidBills
+  const everyday = Math.round((result.spendable - result.left) * 100) / 100
+  const over = result.left < 0
+  const days = result.daysLeft === 1 ? '1 day' : `${result.daysLeft} days`
+  const one = (label, value, sign = '', strong = false) => ({ label, value: formatMoney(value), sign, strong })
   return [
-    { label: i.basis === 'budget' ? 'Your overall budget' : 'Salary received', value: formatMoney(i.basisAmount) },
-    { label: 'Spent so far', value: formatMoney(i.spent) },
-    i.reservedBills > 0 && { label: 'Set aside for bills still due', value: formatMoney(i.reservedBills) },
-    i.paidByTransfer > 0 && { label: 'Bills paid as transfers', value: formatMoney(i.paidByTransfer) },
-    i.goals > 0 && { label: 'Set aside for goals', value: formatMoney(i.goals) },
-    { label: result.left < 0 ? 'Past the plan' : 'Left', value: formatMoney(result.left < 0 ? result.shortfall : result.left) },
-    { label: 'Days left, with today', value: String(result.daysLeft) },
-    { label: "Today's share", value: formatMoney(result.todayAllowance) },
-    { label: 'Spent today, without bills', value: formatMoney(result.spentToday) },
-  ].filter(Boolean)
+    {
+      title: '1. What is free for everyday spending',
+      hint: 'This is your pot. Bills and goals are kept out of it first.',
+      rows: [
+        one(i.basis === 'budget' ? 'Your overall budget' : 'Salary received', i.basisAmount),
+        bills > 0 && one('Bills, paid and still due', bills, '-'),
+        i.goals > 0 && one('Goals', i.goals, '-'),
+        i.invested > 0 && one('Put into investments', i.invested, '-'),
+        one('Free for everyday spending', result.spendable, '=', true),
+      ].filter(Boolean),
+    },
+    {
+      title: '2. What is left of it',
+      hint: 'Only everyday spending is taken off. Bill payments are already set aside above.',
+      rows: [
+        one('Free for everyday spending', result.spendable),
+        one('Everyday spending so far', everyday, '-'),
+        one(over ? 'Past the plan' : 'Left in the pot', over ? result.shortfall : result.left, '=', true),
+      ],
+    },
+    {
+      title: '3. What is safe to spend today',
+      hint: result.daysLeft <= 1
+        ? 'The last day, so today can use all that is left.'
+        : `What there was at the start of today, shared over the ${days} left (today included).`,
+      rows: [
+        one("Today's share", result.todayAllowance),
+        one('Spent today, bills left out', result.spentToday, '-'),
+        one('Safe to spend now', result.safeToday, '=', true),
+      ],
+    },
+  ]
 }
 
 export const paydayLine = (salary) => {

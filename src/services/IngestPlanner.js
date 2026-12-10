@@ -1,13 +1,15 @@
 import { analyzeSms } from './RegexEngine'
 import { smsExternalId } from '../utils/hash'
 import { categorize } from './RuleEngine'
-import { looksLikeTransfer } from './TransferDetector'
+import { looksLikeTransfer, isCardBillReceiptText } from './TransferDetector'
+import { matchAccount } from './AccountMatcher'
 import { POCKET, CASH_MERCHANT, isCashWithdrawal, isCashReversal, isCashMove } from './CashPocket'
 import { findDoubleMessage, extractRefs, SAME_REF_WINDOW_MS } from './DuplicateGuard'
 import { homeCurrency } from '../regions'
 import { ruleKindFor } from './MoneyKind'
 import { suggestionFor, suggestionPatch } from './MerchantSuggest'
 
+export const CARD_PAYMENT_NAME = 'Card bill payment'
 export const DEDUPE_WINDOW_MS = 2 * 60 * 60 * 1000
 export const REFUND_LINK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 const MERGEABLE_SOURCES = ['MANUAL', 'VOICE']
@@ -48,12 +50,12 @@ export const planIngest = (messages, ctx) => {
   const sorted = [...messages].sort((a, b) => a.timestamp - b.timestamp)
 
   for (const msg of sorted) {
-    const analysis = analyzeSms(msg.sender, msg.body, msg.timestamp, undefined, { shared: !!msg.shared })
+    const analysis = analyzeSms(msg.sender, msg.body, msg.timestamp, undefined, { shared: !!msg.shared, notification: !!msg.notification, merchantHint: msg.merchantHint || null })
     if (!analysis.tx) {
       skipped++
       if (analysis.amount && analysis.reject !== 'otp' && analysis.reject !== 'not_bank_sender') {
         skippedDetails.push({
-          id: msg.shared ? smsExternalId('SHARED', 0, msg.body) : smsExternalId(msg.sender, msg.timestamp, msg.body),
+          id: msg.shared ? smsExternalId('SHARED', 0, msg.body) : smsExternalId(msg.notification ? `notification:${msg.sender}` : msg.sender, msg.timestamp, msg.body),
           sender: msg.sender,
           timestamp: msg.timestamp,
           body: (msg.body || '').slice(0, 300),
@@ -83,13 +85,15 @@ export const planIngest = (messages, ctx) => {
     const via = msg.shared ? 'SHARED' : msg.via || null
     const withdrawal = isCashWithdrawal(parsed)
     const sender = msg.shared ? null : msg.sender // a shared text has no real sender
-    const card = parsed.last4 ? cards.find(c => c.last4 && c.last4 === parsed.last4) : null
-    const account = !card && parsed.last4 ? accounts.find(a => a.last4 && a.last4 === parsed.last4) : null
+    // N21: the account or card this message belongs to, or neither when that is not clear.
+    const link = matchAccount({ raw_text: parsed.raw_text, sms_sender: sender, type: parsed.type }, accounts, cards)
+    const card = link && link.card_id ? { id: link.card_id } : null
+    const account = link && link.account_id ? { id: link.account_id } : null
 
     const foreign = parsed.currency && parsed.currency !== homeCurrency() ? parsed.currency : null
     const found = findDoubleMessage({
       amount: parsed.amount, type: parsed.type, timestamp: parsed.timestamp, currency: foreign,
-      merchant: cat.merchant, last4: parsed.last4, raw_text: parsed.raw_text, sms_sender: sender, captured_via: via,
+      merchant: cat.merchant, last4: parsed.last4, raw_text: parsed.raw_text, sms_sender: sender, captured_via: via, source: parsed.source,
     }, existing)
     const repeat = found || (pasted ? { level: 'SUSPECT', reason: 'CLOSE', target: pasted } : null)
 
@@ -110,7 +114,7 @@ export const planIngest = (messages, ctx) => {
         mergedIds.add(match.id)
         seenExternal.add(parsed.external_id)
         const patch = {
-          source: 'VERIFIED_SMS',
+          source: msg.notification ? 'VERIFIED_NOTIFICATION' : 'VERIFIED_SMS',
           raw_text: parsed.raw_text,
           external_id: parsed.external_id,
           last4: parsed.last4,
@@ -121,6 +125,7 @@ export const planIngest = (messages, ctx) => {
         if (!match.account_id && !match.card_id) {
           if (card) patch.card_id = card.id
           if (account) patch.account_id = account.id
+          if (link) patch.link_source = 'AUTO'
         }
         if (repeat) Object.assign(patch, { dup_state: 'SUSPECT', dup_of: repeat.target.id })
         if (parsed.merchant !== 'Unknown Vendor') patch.merchant = cat.merchant
@@ -154,7 +159,7 @@ export const planIngest = (messages, ctx) => {
       type: parsed.type,
       timestamp: parsed.timestamp,
       category: cat.category,
-      source: 'SMS',
+      source: parsed.source,
       raw_text: parsed.raw_text,
       external_id: parsed.external_id,
       needs_review: cat.needs_review,
@@ -164,6 +169,7 @@ export const planIngest = (messages, ctx) => {
       currency: foreign,
       account_id: account ? account.id : null,
       card_id: card ? card.id : null,
+      link_source: link ? 'AUTO' : null,
       linked_transaction_id: null,
       transfer: looksLikeTransfer(`${parsed.merchant} ${parsed.raw_text}`) ? 'AUTO' : null,
       to_account_id: null,
@@ -181,6 +187,12 @@ export const planIngest = (messages, ctx) => {
     if (usual) Object.assign(draft, { kind: usual, kind_source: 'RULE' })
     // Then the merchant list, over the keyword guess. A payee that needs a name still needs one.
     Object.assign(draft, sureMatch(draft, rules))
+
+    // The card's notice that your bill payment arrived: there is nobody to name, so do not ask.
+    if (parsed.type === 'CREDIT' && draft.transfer === 'AUTO' && isCardBillReceiptText(parsed.raw_text) && !cat.merchant_rule_id) {
+      if (parsed.merchant === 'Unknown Vendor') draft.merchant = CARD_PAYMENT_NAME
+      draft.needs_review = false
+    }
 
     if (withdrawal) {
       draft.transfer = 'AUTO'

@@ -4,9 +4,15 @@ import { effectiveKind, isTransfer, passedOf, gainOf } from './MoneyKind'
 
 // Pure formatters for export. No I/O here so they can be unit-tested.
 
-/** RFC 4180 field: quote when it holds a comma, quote or line break. */
+/**
+ * RFC 4180 field: quote when it holds a comma, quote or line break.
+ * Text that a spreadsheet would run as a formula (it starts with = + - @ or a tab) gets a leading
+ * apostrophe. Payee names come from bank texts and notifications, so they are not trusted. A real
+ * number, such as -500, is left as it is.
+ */
 export const csvField = (value) => {
-  const s = value === null || value === undefined ? '' : String(value)
+  let s = value === null || value === undefined ? '' : String(value)
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = `'${s}`
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

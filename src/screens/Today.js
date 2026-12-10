@@ -23,9 +23,14 @@ import { detectSalary } from '../services/Planning'
 import { salaryKey } from '../services/PayCycle'
 import { buildSortQueue, sortSummary } from '../services/SortQueue'
 import {
-  potLine, potShare, budgetInvite, flagNotes, workingRows, paydayLine, todaySpends, periodNoun, longDay, clockTime,
+  potLine, potShare, budgetInvite, flagNotes, workingSteps, paydayLine, todaySpends, periodNoun, longDay, clockTime,
 } from '../services/TodayText'
-import { peekSettings } from '../services/Settings'
+import { peekSettings, updateSettings } from '../services/Settings'
+import { observeAccounts, observeCards } from '../data/accounts'
+import AccountSetup from '../components/accounts/AccountSetup'
+import NotificationAccessSheet from '../components/notifications/NotificationAccessSheet'
+import useNotificationAccess from '../components/notifications/useNotificationAccess'
+import { notificationNudge } from '../services/NotificationAccess'
 import { afterChange } from '../services/PostChange'
 import { confirmSalarySource, dismissSalaryCandidate } from '../data/payCycle'
 import { observeBudgets } from '../data/budgets'
@@ -63,7 +68,7 @@ const useNow = (navigation) => {
   return now
 }
 
-const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, passLegs }) => {
+const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, passLegs, accounts, cards }) => {
   const styles = useStyles()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -74,6 +79,17 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
   const [showHelp, setShowHelp] = useState(false)
   const ios = Platform.OS === 'ios'
   const [selected, setSelected] = useState(null)
+  // N21: until a bank account or card exists, Today asks for them first. "Later" puts it away for good.
+  const [settingUp, setSettingUp] = useState(false)
+  const [setupDismissed, setSetupDismissed] = useState(() => !!peekSettings().accountSetupDismissed)
+  const askForAccounts = !setupDismissed && cards.length === 0 && !accounts.some(a => a.type !== 'CASH')
+  const dismissSetup = () => { setSetupDismissed(true); updateSettings({ accountSetupDismissed: true }) }
+  // Android: small payments no longer get a text, so Today offers payment notifications (once a week at most).
+  const notif = useNotificationAccess()
+  const [showNotif, setShowNotif] = useState(false)
+  const [notifLater, setNotifLater] = useState(() => peekSettings().notificationNudgeDismissedAt)
+  const notifNudge = notificationNudge({ ...notif, accepted: !!peekSettings().notificationAccessAccepted, dismissedAt: notifLater })
+  const dismissNotif = () => { const at = Date.now(); setNotifLater(at); updateSettings({ notificationNudgeDismissedAt: at }) }
   const [requestDelete, undoBar] = useDeleteWithUndo()
   const { bumpPrefs, pendingSalary, clearPendingSalary } = useApp()
 
@@ -119,7 +135,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
 
   // N18: coins play only while the pot can actually be seen.
   const focused = useIsFocused()
-  const covered = sorting || explaining || showHelp || !!selected || !!openRecord || !!pendingSalary
+  const covered = sorting || settingUp || showNotif || explaining || showHelp || !!selected || !!openRecord || !!pendingSalary
   const pot = usePotMotion({ visible: focused && !covered, txs: plain, result, salarySource })
   const potWidth = Math.min(250, width - 64)
 
@@ -169,6 +185,32 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
         </HeroHeader>
 
         <View style={styles.body}>
+          {askForAccounts ? (
+            <View style={styles.prompt}>
+              <Text style={styles.promptTitle}>Set up your banks and cards first</Text>
+              <Text style={styles.promptText}>Each payment then goes to the right account by itself.</Text>
+              <View style={styles.promptButtons}>
+                <Button title="Set up" onPress={() => setSettingUp(true)} style={styles.flex} />
+                <Button title="Later" variant="ghost" onPress={dismissSetup} />
+              </View>
+            </View>
+          ) : null}
+
+          {notifNudge && !askForAccounts ? (
+            <View style={styles.prompt}>
+              <Text style={styles.promptTitle}>{notifNudge.kind === 'lost' ? 'Payment notifications are off' : 'Catch small payments'}</Text>
+              <Text style={styles.promptText}>
+                {notifNudge.kind === 'lost'
+                  ? 'Outspend can no longer see payment notifications, so small payments may be missed. Turn it back on in settings.'
+                  : 'Banks are stopping texts for small payments. Outspend can read your payment apps’ notifications instead, on this phone only.'}
+              </Text>
+              <View style={styles.promptButtons}>
+                <Button title={notifNudge.kind === 'lost' ? 'Turn on' : 'See how'} onPress={() => setShowNotif(true)} style={styles.flex} />
+                <Button title="Later" variant="ghost" onPress={dismissNotif} />
+              </View>
+            </View>
+          ) : null}
+
           {waiting.count > 0 ? (
             <TouchableOpacity style={styles.waiting} onPress={() => setSorting(true)} accessibilityRole="button"
               accessibilityLabel={`${waiting.count} ${sortTitle}. Sort them.`}>
@@ -255,11 +297,27 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
       {/* Keeps the status bar on the hero color once the hero scrolls away. */}
       <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
 
+      {settingUp ? <AccountSetup onClose={() => setSettingUp(false)} /> : null}
+      {showNotif ? <NotificationAccessSheet enabled={notif.enabled} onClose={() => { setShowNotif(false); notif.refresh() }} /> : null}
+
       <Sort visible={sorting} onClose={() => setSorting(false)} txs={txs} />
       {result.available ? (
         <Sheet visible={explaining} onClose={() => setExplaining(false)} title="How this is worked out">
-          {workingRows(result).map(r => <ListRow key={r.label} title={r.label} trailing={r.value} />)}
-          <Text style={styles.muted}>Today&apos;s share is the money there was at the start of today, divided by the days left.</Text>
+          {workingSteps(result).map(step => (
+            <View key={step.title} style={styles.step}>
+              <Text style={styles.stepTitle} accessibilityRole="header">{step.title}</Text>
+              <Text style={styles.muted}>{step.hint}</Text>
+              {step.rows.map(r => (
+                <View key={r.label} style={[styles.sumRow, r.strong && styles.sumTotal]} accessible
+                  accessibilityLabel={`${r.sign === '-' ? 'minus ' : ''}${r.label}, ${r.value}`}>
+                  <Text style={styles.sumSign}>{r.sign}</Text>
+                  <Text style={[styles.sumLabel, r.strong && styles.sumStrong]}>{r.label}</Text>
+                  <Text style={[styles.sumValue, r.strong && styles.sumStrong]}>{r.value}</Text>
+                </View>
+              ))}
+            </View>
+          ))}
+          <Text style={styles.muted}>The numbers update as you spend. A new period starts the pot fresh.</Text>
         </Sheet>
       ) : null}
 
@@ -301,12 +359,22 @@ const useStyles = makeStyles(({ colors, spacing, radius, type }) => ({
   sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing.md },
   section: { ...type.title, color: colors.ink, flexShrink: 1 },
   total: { ...type.bodyLargeBold, color: colors.ink, fontVariant: ['tabular-nums'] },
+  step: { gap: spacing.xs, marginBottom: spacing.lg },
+  stepTitle: { ...type.title, color: colors.ink },
+  sumRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40, paddingVertical: spacing.xs },
+  sumTotal: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: spacing.xs },
+  sumSign: { ...type.bodyBold, color: colors.mute, width: 16, textAlign: 'center' },
+  sumLabel: { ...type.body, color: colors.ink, flex: 1 },
+  sumValue: { ...type.body, color: colors.ink, fontVariant: ['tabular-nums'] },
+  sumStrong: { ...type.bodyBold },
   muted: { ...type.caption, color: colors.mute, marginTop: spacing.xs },
   empty: { ...type.body, color: colors.mute, paddingVertical: spacing.lg },
 }))
 
 // Safe to spend needs the whole history (salary, bills and refunds), so there is no date window.
 const enhance = withObservables([], () => ({
+  accounts: observeAccounts(),
+  cards: observeCards(),
   txs: observeLiveTransactions(),
   budgets: observeBudgets(),
   goals: observeGoals(),

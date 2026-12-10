@@ -19,6 +19,7 @@ import AllCharts from './AllCharts'
 import { periodKindNotes } from '../services/KindView'
 import { categoryLabel, UNCATEGORIZED, NO_INCOME_CATEGORY } from '../constants/categories'
 import Story from './Story'
+import CategoryItems from '../components/activity/CategoryItems'
 
 /** transactions: all non-deleted rows (history is needed for comparisons and leaks). */
 const Insights = ({ transactions, budgets, subscriptions, now, chartsToken = null }) => {
@@ -31,6 +32,7 @@ const Insights = ({ transactions, budgets, subscriptions, now, chartsToken = nul
   const chartsOpen = chartsPick.token === chartsToken ? chartsPick.open : chartsToken !== null
   const setChartsOpen = (open) => setChartsPick({ token: chartsToken, open })
   const [storyOpen, setStoryOpen] = useState(false)
+  const [openCat, setOpenCat] = useState(null) // { name, label, income }
 
   const plain = useMemo(() => transactions.map(toPlain), [transactions])
   const plainSubs = useMemo(() => subscriptions.map(toPlain), [subscriptions])
@@ -98,12 +100,14 @@ const Insights = ({ transactions, budgets, subscriptions, now, chartsToken = nul
                 {a.categories.map(c => <View key={c.name} style={{ flex: c.amount, backgroundColor: categoryChartColor(c.name, colors.chart) }} />)}
               </View>
               {a.categories.map(c => (
-                <View key={c.name} style={styles.catRow} accessible>
+                <TouchableOpacity key={c.name} style={styles.catRow} accessibilityRole="button" accessibilityLabel={`${categoryLabel(c.name)}, ${formatMoney(c.amount)}. Show all items`}
+                  onPress={() => setOpenCat({ name: c.name, label: categoryLabel(c.name), income: false })}>
                   <View style={[styles.swatch, { backgroundColor: categoryChartColor(c.name, colors.chart) }]} />
                   <Text style={styles.catName}>{categoryLabel(c.name)}</Text>
                   <Text style={styles.catShare}>{a.total > 0 ? `${Math.round((c.amount / a.total) * 100)}%` : ''}</Text>
                   <Text style={styles.catAmount}>{formatMoney(c.amount)}</Text>
-                </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.mute} />
+                </TouchableOpacity>
               ))}
             </View>
           ) : null}
@@ -116,12 +120,14 @@ const Insights = ({ transactions, budgets, subscriptions, now, chartsToken = nul
           {a.incomeCategories.map(c => {
             const label = c.name === UNCATEGORIZED ? NO_INCOME_CATEGORY : categoryLabel(c.name)
             return (
-              <View key={c.name} style={styles.catRow} accessible>
+              <TouchableOpacity key={c.name} style={styles.catRow} accessibilityRole="button" accessibilityLabel={`${label}, ${formatMoney(c.amount)}. Show all items`}
+                onPress={() => setOpenCat({ name: c.name, label, income: true })}>
                 <View style={[styles.swatch, { backgroundColor: categoryChartColor(c.name, colors.chart) }]} />
                 <Text style={styles.catName}>{label}</Text>
                 <Text style={styles.catShare}>{a.income > 0 ? `${Math.round((c.amount / a.income) * 100)}%` : ''}</Text>
                 <Text style={styles.catAmount}>{formatMoney(c.amount)}</Text>
-              </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.mute} />
+              </TouchableOpacity>
             )
           })}
         </View>
@@ -146,6 +152,7 @@ const Insights = ({ transactions, budgets, subscriptions, now, chartsToken = nul
       {chartsOpen ? (
         <AllCharts txs={plain} budgets={plainBudgets} period={period} basePeriod={basePeriod} mode={mode} now={now} onClose={() => setChartsOpen(false)} />
       ) : null}
+      {openCat ? <CategoryItems title={openCat.label} name={openCat.name} income={openCat.income} txs={plain} period={period} onClose={() => setOpenCat(null)} /> : null}
       {storyOpen && slides.length > 0 ? <Story title={storyTitle(period, now)} slides={slides} onClose={() => setStoryOpen(false)} /> : null}
     </ScrollView>
   )

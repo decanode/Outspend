@@ -8,7 +8,7 @@ import { formatDate, parseAmount, parseSignedAmount } from '../../utils/format'
 import { Bar, useMoneyStyles, useToneColor } from './parts'
 
 /** One credit card: what is owed, limit use, payments, view, edit. Mount only while open. */
-export default function CardSheet({ row, onClose, onSetDue, onEstimate, onPayment, onView, onEdit }) {
+export default function CardSheet({ row, activity, onClose, onSetDue, onEstimate, onPayment, onView, onEdit }) {
   const styles = useMoneyStyles()
   const tone = useToneColor()
   const { colors } = useTheme()
@@ -43,11 +43,19 @@ export default function CardSheet({ row, onClose, onSetDue, onEstimate, onPaymen
           : `Counted from the ${formatMoney(due.openingDue)} you entered on ${formatDate(due.openingAt)}.${due.outstanding < 0 ? ' You have paid ahead.' : ''}`}
       </Text>
 
-      <View style={styles.block}>
-        <Text style={styles.text}>{formatMoney(spend)} of {formatMoney(card.limit)} used this cycle.{words[level]}</Text>
-        <Bar ratio={ratio} color={barColor[level]} />
-        <Text style={styles.note}>You get an alert at 80% and 95% of the limit.</Text>
-      </View>
+      {activity && activity.byId[card.id] ? <Text style={styles.note}>{activity.byId[card.id].line}</Text> : null}
+
+      {card.limit > 0 ? (
+        <View style={styles.block}>
+          <Text style={styles.text}>{formatMoney(spend)} of {formatMoney(card.limit)} used this cycle.{words[level]}</Text>
+          <Bar ratio={ratio} color={barColor[level]} />
+          <Text style={styles.note}>You get an alert at 80% and 95% of the limit.</Text>
+        </View>
+      ) : (
+        <View style={styles.block}>
+          <Text style={styles.text}>{formatMoney(spend)} spent on this card this cycle. Add its limit to see how much is used.</Text>
+        </View>
+      )}
 
       <Field label="What you owe now" keyboardType="decimal-pad" value={dueInput} onChangeText={setDueInput} style={styles.block} />
       {dueError ? <Text style={[styles.text, { color: colors.alert }]} accessibilityLiveRegion="polite">{dueError}</Text> : null}

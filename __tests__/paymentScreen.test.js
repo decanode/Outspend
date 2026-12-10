@@ -42,7 +42,7 @@ describe('editPatch', () => {
     expect(editPatch(stored, 'note', { notes: 'lunch', tags: 'Work, Trip' }, format)).toEqual({ patch: { tags: 'work,trip' } })
     expect(editPatch(stored, 'date', { date: '2026-06-10' }, format)).toEqual({ patch: {} })
     expect(editPatch(stored, 'source', { accountId: null, cardId: 'card1' }, format))
-      .toEqual({ patch: { account_id: null, card_id: 'card1' } })
+      .toEqual({ patch: { account_id: null, card_id: 'card1', link_source: 'USER' } }) // N21: a hand-picked account stays
   })
 
   test('a decimal comma is read as a decimal, and an untouched amount is not rounded', () => {

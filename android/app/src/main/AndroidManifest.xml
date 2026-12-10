@@ -29,6 +29,13 @@
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/spend_widget_info"/>
     </receiver>
     <service android:name=".SmsHeadlessTaskService" android:exported="false"/>
+    <service android:name=".NotificationHeadlessTaskService" android:exported="false"/>
+    <!-- Reads payment notifications from a short list of apps. The user turns it on in system settings. -->
+    <service android:name=".NotificationCaptureService" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService"/>
+      </intent-filter>
+    </service>
     <receiver android:name=".SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
       <intent-filter android:priority="999">
         <action android:name="android.provider.Telephony.SMS_RECEIVED"/>

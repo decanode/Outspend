@@ -3,6 +3,28 @@ import { schemaMigrations, addColumns, createTable } from '@nozbe/watermelondb/S
 export default schemaMigrations({
   migrations: [
     {
+      toVersion: 10,
+      steps: [
+        addColumns({ table: 'transactions', columns: [{ name: 'link_source', type: 'string', isOptional: true }] }),
+        addColumns({
+          table: 'accounts',
+          columns: [
+            { name: 'bank', type: 'string', isOptional: true },
+            { name: 'aliases', type: 'string', isOptional: true },
+            { name: 'card_digits', type: 'string', isOptional: true },
+            { name: 'no_balance', type: 'boolean', isOptional: true },
+          ],
+        }),
+        addColumns({
+          table: 'credit_cards',
+          columns: [
+            { name: 'bank', type: 'string', isOptional: true },
+            { name: 'aliases', type: 'string', isOptional: true },
+          ],
+        }),
+      ],
+    },
+    {
       toVersion: 9,
       steps: [
         addColumns({

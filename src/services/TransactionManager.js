@@ -29,6 +29,7 @@ const lightweight = (m) => ({
   dup_of: m.dup_of,
   sms_sender: m.sms_sender,
   captured_via: m.captured_via,
+  link_source: m.link_source,
   kind: m.kind,
   kind_source: m.kind_source,
   category_sub: m.category_sub,
@@ -58,8 +59,8 @@ export const ingestMessages = async (messages, { onProgress, via = null } = {}) 
 
   const plan = planIngest(via ? messages.map(m => ({ ...m, via })) : messages, {
     rules: rules.map(r => ({ id: r.id, pattern: r.pattern, mapped_merchant: r.mapped_merchant, category: r.category, category_sub: r.category_sub, kind: r.kind })),
-    accounts: accounts.map(a => ({ id: a.id, last4: a.last4, type: a.type })),
-    cards: cards.map(c => ({ id: c.id, last4: c.last4 })),
+    accounts: accounts.map(a => ({ id: a.id, last4: a.last4, type: a.type, name: a.name, bank: a.bank, aliases: a.aliases, card_digits: a.card_digits })),
+    cards: cards.map(c => ({ id: c.id, last4: c.last4, name: c.name, bank: c.bank, aliases: c.aliases })),
     existing: existingModels.map(lightweight),
   })
 
@@ -105,6 +106,7 @@ export const ingestMessages = async (messages, { onProgress, via = null } = {}) 
       r.captured_via = d.captured_via
       r.account_id = d.account_id
       r.card_id = d.card_id
+      r.link_source = d.link_source
       r.last4 = d.last4
       r.payment_mode = d.payment_mode
       r.merchant_rule_id = d.merchant_rule_id
@@ -153,7 +155,7 @@ export const ingestMessages = async (messages, { onProgress, via = null } = {}) 
 
   return {
     created: counted.length,
-    merged: plan.updates.filter(u => u.patch.source === 'VERIFIED_SMS').length,
+    merged: plan.updates.filter(u => u.patch.source === 'VERIFIED_SMS' || u.patch.source === 'VERIFIED_NOTIFICATION').length,
     duplicates: plan.creates.length - counted.length,
     suspected: counted.filter(d => d.dup_state === 'SUSPECT').length,
     skipped: plan.skipped,

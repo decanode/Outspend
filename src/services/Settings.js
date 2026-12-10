@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS = {
   lastImportedTimestamp: null, // newest SMS timestamp processed
   lastAuditAt: null, // last time the daily audit ran
   smsPermission: false,
+  notificationAccessAccepted: false, // read the explanation and chose to turn on payment notifications (Android)
+  notificationNudgeDismissedAt: null, // when "Later" was last tapped on the Today prompt. Not backed up.
   dismissedSubscriptions: [], // keys of suggestions the user dismissed
   planGroups: {}, // tracked item id or suggestion key -> 'EMI' | 'SUB', where the user chose the group
   cardAlerts: {}, // cardId -> { cycle, level } already notified
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS = {
   alertsBudget: true, // budget threshold alerts
   budgetAlerts: {}, // `${periodStart}:${budgetId}` -> level already notified
   themePreference: 'system', // 'system' | 'light' | 'dark'
+  accountSetupDismissed: false, // N21: "Later" on the Today card. Not backed up.
   haptics: true, // a light vibration after saving, sorting, deleting and settling
   potSeen: null, // N18: the pot as last looked at (services/PotMotion), so a change animates once. Not backed up.
   captureLog: [],// iPhone: what happened to the last automation messages (services/CaptureStatus). Not backed up.

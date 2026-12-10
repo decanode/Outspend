@@ -1,6 +1,6 @@
 // Money kinds (DESIGN.md N11): what a movement is, apart from its category. effectiveKind() is the
 // one place that decides it; every total goes through it.
-import { isCardPaymentText } from './TransferDetector'
+import { isCardPaymentText, isCardReceiptNotice, isCardBillReceiptText } from './TransferDetector'
 import { isIncomeValue } from '../constants/categories'
 
 /**
@@ -88,10 +88,18 @@ const flagged = (t) =>t.transfer === 'AUTO' || t.transfer === 'USER'
 export const effectiveKind = (t, linked = null) => {
   if (t.kind && kindsFor(t).includes(t.kind)) return t.kind
   if (flagged(t)) return t.to_account_id ? CASH : TRANSFER
+  // Money arriving on a saved card is never earned, however the bank words it; and a bill payment
+  // saved before its wording was recognised is still one. 'NOT' is the user saying otherwise.
+  if (!t.transfer && ((t.type === 'CREDIT' && t.card_id) || (t.type !== 'REFUND' && isCardReceiptNotice(t.raw_text)))) return TRANSFER
   if (t.type === 'CREDIT') return INCOME
   if (t.type === 'REFUND') return linked && linked.kind === INVEST ? INVEST : REFUND
   return SPEND
 }
+
+/** The card's side of a bill payment: your own money arriving on your card, never money received. */
+export const isCardBillReceipt = (t) =>
+  t.type !== 'REFUND' && effectiveKind(t) === TRANSFER &&
+  (isCardBillReceiptText(t.raw_text) || (t.type === 'CREDIT' && !!t.card_id))
 
 /** Moves between your own places (own accounts, card bill, cash withdrawal): neither spent nor earned. */
 export const isTransfer = (t) => {

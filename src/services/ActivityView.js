@@ -4,7 +4,7 @@
 import { UNCATEGORIZED, allCategories, categoryInfo, categoryLabel, isKnownCategory } from '../constants/categories'
 import { palettes } from '../theme/tokens'
 import { isTransfer, formatMoney, monthBounds } from './Analytics'
-import { KIND, effectiveKind, passedOf, countedAmount, gainOf } from './MoneyKind'
+import { KIND, effectiveKind, passedOf, countedAmount, gainOf, isCardBillReceipt } from './MoneyKind'
 import { isCashMove } from './CashPocket'
 import { periodLabel, isCurrentPeriod } from './Insights'
 import { UNASSIGNED, DEFAULT_FILTERS, signedSpend } from './LedgerFilter'
@@ -34,6 +34,13 @@ export const categoryChartColor = (name, palette) => {
   if (Object.prototype.hasOwnProperty.call(CHART_SLOTS, name)) return palette[CHART_SLOTS[name]]
   if (!isKnownCategory(name)) return palette[CHART_SLOTS[UNCATEGORIZED]]
   return categoryInfo(name)[palette[0] === palettes.dark.chart[0] ? 'dark' : 'light']
+}
+
+/** The sign and colour of a row's amount. Only money earned or given back is shown as money in. */
+export const amountLook = (t) => {
+  if (t.type === 'DEBIT') return { sign: '-', gain: false }
+  if (isCardBillReceipt(t)) return { sign: '', gain: false }
+  return { sign: '+', gain: rowKind(t) === 'normal' || gainOf(t) > 0 }
 }
 
 export const TYPE_OPTIONS = [
@@ -119,6 +126,7 @@ export const rowSubtitle = (t) => {
   const kind = rowKind(t)
   let away = effectiveKind(t) === KIND.INVEST ? 'Investment, not spending' : 'Transfer, not spending'
   if (effectiveKind(t) === KIND.LOAN_IN) away = 'Loan received, not income'
+  if (isCardBillReceipt(t)) away = 'Card bill paid, not income or spending'
   if (gainOf(t) > 0) away = `Investment, ${formatMoney(gainOf(t))} profit counted as income`
   if (allPassing(t)) away = 'Passing through, not counted'
   const parts = [kind === 'cash' ? 'Cash to pocket, not spending' : kind === 'transfer' ? away : t.category ? categoryLabel(t.category) : UNCATEGORIZED]

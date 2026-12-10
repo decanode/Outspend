@@ -49,7 +49,7 @@ describe('Loan received', () => {
     expect(kindsFor(credit)).toContain(KIND.LOAN_IN)
     expect(kindsFor(tx('d'))).not.toContain(KIND.LOAN_IN)
     expect(kindsFor({ ...credit, card_id: 'k' })).not.toContain(KIND.LOAN_IN)
-    expect(effectiveKind({ ...credit, card_id: 'k' })).toBe(KIND.INCOME)
+    expect(effectiveKind({ ...credit, card_id: 'k' })).toBe(KIND.TRANSFER) // money on a card is never income
     expect(kindsFor({ ...credit, to_account_id: 'p' })).not.toContain(KIND.LOAN_IN)
     expect(choosableKinds({ ...credit, pass_amount: 10 })).not.toContain(KIND.LOAN_IN)
     expect(choosableKinds({ ...credit, source: 'PASS' })).toEqual([])

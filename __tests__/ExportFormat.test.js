@@ -9,6 +9,13 @@ describe('csv', () => {
     expect(csvField('line1\nline2')).toBe('"line1\nline2"')
     expect(csvField(null)).toBe('')
     expect(csvField(12.5)).toBe('12.5')
+    // a payee that would run as a spreadsheet formula is made plain text
+    expect(csvField('=HYPERLINK("http://x")')).toBe('"\'=HYPERLINK(""http://x"")"')
+    expect(csvField('+91 98')).toBe("'+91 98")
+    expect(csvField('@SUM(A1)')).toBe("'@SUM(A1)")
+    expect(csvField('-cmd|calc')).toBe("'-cmd|calc")
+    expect(csvField(-500)).toBe('-500')
+    expect(csvField('-500')).toBe('-500')
   })
   test('full export keeps commas in merchant names', () => {
     const csv = toCsv([tx({ merchant: 'Ravi, Sons & Co', notes: 'split "dinner"' })])

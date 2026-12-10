@@ -41,6 +41,7 @@ import { buzz } from '../services/Haptics'
 import { suggestionFor } from '../services/MerchantSuggest'
 import { suggestPattern, UNKNOWN_VENDOR } from '../services/RuleEngine'
 import { KIND, isPassRow, effectiveKind, canHaveGain, gainOf, countedAmount, roundMoney } from '../services/MoneyKind'
+import { amountLook } from '../services/ActivityView'
 import { kindChoices, kindNow, kindLabel, canRememberKind, categoryWithSub, changeText, gainText, PASS_ROW_NOTE } from '../services/KindView'
 import { linkProblem } from '../services/PassThrough'
 import { rolesFor, recordIdsFor, EDIT_LINKED_NOTE, DELETE_LINKED_NOTE } from '../services/PassView'
@@ -136,8 +137,8 @@ function TransactionDetail({ transaction: tx, onClose, onDelete }) {
 
   const passRow = isPassRow(tx)
   const plain = toPlain(tx)
-  const income = tx.type !== 'DEBIT'
-  const money = `${income ? '+' : '-'}${formatMoney(tx.amount, tx.currency)}`
+  const { sign, gain } = amountLook(plain)
+  const money = `${sign}${formatMoney(tx.amount, tx.currency)}`
   const close = () => setEditor(null)
 
   /** Save one change, then offer Undo when it can really be taken back. Returns what `write` returned. */
@@ -229,7 +230,7 @@ function TransactionDetail({ transaction: tx, onClose, onDelete }) {
     return (
       <Screen onClose={onClose} note="Locked entry" overlays={recordPage}>
         <Text style={styles.title} accessibilityRole="header">{tx.merchant}</Text>
-        <Text style={[styles.amount, income && styles.income]}>{money}</Text>
+        <Text style={[styles.amount, gain && styles.income]}>{money}</Text>
         <Text style={styles.sub}>{formatDateTime(tx.timestamp)}</Text>
         <Text style={styles.sub}>Source: {SOURCE_LABELS[tx.source] || tx.source}</Text>
         <Text style={styles.notice}>{PASS_ROW_NOTE}</Text>
@@ -270,7 +271,7 @@ function TransactionDetail({ transaction: tx, onClose, onDelete }) {
     setSubsTick(t => t + 1)
   }
   const source = sourceValue(plain, accounts, cards)
-  const messageTitle = tx.source === 'VOICE' ? 'What you said' : 'Bank message'
+  const messageTitle = tx.source === 'VOICE' ? 'What you said' : tx.source === 'NOTIFICATION' || tx.source === 'VERIFIED_NOTIFICATION' ? 'Payment notification' : 'Bank message'
 
   const overlays = (
     <>
@@ -326,7 +327,7 @@ function TransactionDetail({ transaction: tx, onClose, onDelete }) {
       onDelete={() => warnIfLinked(DELETE_LINKED_NOTE, 'Delete', () => { onDelete(tx); onClose() })}>
       <TouchableOpacity style={styles.amountButton} onPress={() => warnIfLinked(EDIT_LINKED_NOTE, 'Edit', () => setEditor('amount'))}
         accessibilityRole="button" accessibilityLabel={`Amount ${money}. Change the amount, or spent or received`}>
-        <Text style={[styles.amount, income && styles.income]} numberOfLines={1} adjustsFontSizeToFit>{money}</Text>
+        <Text style={[styles.amount, gain && styles.income]} numberOfLines={1} adjustsFontSizeToFit>{money}</Text>
       </TouchableOpacity>
       <Text style={styles.sub}>{paidLine}</Text>
       {sourceLine ? <Text style={styles.sub}>{sourceLine}</Text> : null}

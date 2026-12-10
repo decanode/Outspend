@@ -1,5 +1,5 @@
 // Pure view logic for the Money tab: what each row says. No native or DB imports.
-import { aggregateSpend, cardSpend, utilisation, utilisationLevel } from './Analytics'
+import { aggregateSpend, spendEntries, incomeEntries, cardSpend, utilisation, utilisationLevel } from './Analytics'
 import { netWorth } from './CardDues'
 import { budgetStatus, goalProgress } from './Budgets'
 import { averageSurplus, makePeriod } from './Insights'
@@ -24,12 +24,43 @@ export const preview = (items, expanded, size = PREVIEW_ROWS) => ({
   more: items.length > size,
 })
 
+/**
+ * N21: what moved through each account and card in the current pay cycle (or month). Spending and
+ * income follow the same rules as every other total, so transfers and card bill payments are neither.
+ * Returns { label, byId: { id: { spent, received, count, line } }, unlinked }.
+ */
+export const accountActivity = ({ txs, salarySource = null, now = Date.now() }) => {
+  const period = resolveMonthPeriod(now, salarySource, txs, (ts) => makePeriod('MONTH', ts), now)
+  const label = period.mode === 'CYCLE' ? 'This pay cycle' : 'This month'
+  const byId = {}
+  const of = (t) => t.account_id || t.card_id
+  const entry = (id) => (byId[id] = byId[id] || { spent: 0, received: 0, count: 0 })
+  let unlinked = 0
+  for (const t of txs) {
+    if (t.is_deleted || t.timestamp < period.start || t.timestamp >= period.end) continue
+    if (of(t)) entry(of(t)).count += 1
+    else if (!t.to_account_id && t.raw_text) unlinked += 1
+  }
+  const home = txs.filter(t => !isForeignCurrency(t))
+  for (const e of spendEntries(home, period.start, period.end)) if (of(e.t)) entry(of(e.t)).spent += e.amount
+  for (const e of incomeEntries(home, period.start, period.end)) if (of(e.t)) entry(of(e.t)).received += e.amount
+  for (const a of Object.values(byId)) {
+    a.line = [
+      `${label}: ${signedMoney(Math.round(a.spent * 100) / 100)} spent`,
+      a.received > 0 ? `${formatMoney(Math.round(a.received * 100) / 100)} income` : null,
+      plural(a.count, 'payment'),
+    ].filter(Boolean).join(', ')
+  }
+  return { label, byId, unlinked }
+}
+
 /** The line under an account. tone: 'good' | 'alert' | 'mute' */
 export const accountStatus = (account, { check, isPocket, balance }) => {
   if (account.type === 'CASH') {
     if (balance < 0) return { tone: 'alert', text: 'More cash spent than the app saw come in. Count your cash.' }
     return { tone: 'mute', text: isPocket ? 'Cash pocket. ATM withdrawals go here' : 'Cash' }
   }
+  if (account.no_balance) return { tone: 'mute', text: 'Balance not set, so it is not in your total' }
   const status = check ? check.status : 'none'
   if (status === 'match') return { tone: 'good', text: 'Matches your last bank SMS' }
   if (status === 'gap') {
@@ -80,6 +111,8 @@ export const moneySummary = ({ accounts, cards, txs, checks = [], pocketId = nul
   const unmatched = new Set(worth.unmatchedIds)
   return {
     total: worth.total,
+    // Nothing to add up yet: no balance was typed and nothing is owed. A zero here would be untrue.
+    totalUnknown: worth.total === 0 && accounts.some(a => a.no_balance) && !accounts.some(a => !a.no_balance && a.type !== 'CASH'),
     heldForLender: worth.heldForLender,
     heldDeducted: worth.heldDeducted,
     accountRows,

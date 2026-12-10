@@ -87,3 +87,24 @@ T23, I-T2-2 still open, not patched. expo-background-task 57.0.21 hardcodes the 
 | T23-2 | Minor | An "Add this transaction?" dialog already open when the app goes to the background may stay above the lock screen on return (existed before; not tested on a device) | T23 | Lead |
 | I-L-5 | Minor | The same borrowing recorded both as money passing through (N10) and as a loan (N19) is not detected, so it could show as owed twice | T22 / lead | Not fixed |
 | I-O-8 | Major | iPhone: pot not visible. Most likely cause: it was drawn only with an overall budget or a salary in the period (a new install has neither) | Owner testing | Empty pot now shown in that state on both OS. Owner to confirm whether a budget existed; not device-verified |
+
+## Seen on the Android 17 virtual phone while taking store screenshots (2026-11-29, release 1.5.1, 1080 x 1920)
+- Cosmetic: the highlight behind the active tab in the bottom bar is drawn with square corners, although the style asks for rounded ones. Not checked on the physical phone.
+- To check: on the Sort screen at 420 dpi, "Skip" and "Name it and remember" sat at the bottom edge, partly out of view. They were fully visible at 370 dpi. Whether the screen scrolls to them was not checked.
+
+## Card bill payment shown as money received (reported by the owner, 2026-11-30)
+- Seen: the card issuer's "payment is credited to your credit card" message was shown with a green "+", "Received" and "Received in". It was also listed under the Activity "Income" filter, and the app asked who it was from. It was already left out of income totals for that wording.
+- Also found: two other wordings ("We have credited your <bank> Credit Card ... towards payment", "<amount> credited to your <bank> Credit Card ... towards payment") were counted as income.
+- Cause: the wording check expected "received"; screens treated every non-debit as money in; the Type filter matched the raw message direction.
+- Fixed in code 2026-11-30 (not yet in a released build).
+
+## Money tab did not finish loading (found 2026-11-30 on the virtual phone; in releases since 1.3.0)
+- Seen: the log showed "Money load failed: Cannot read property 'schema' of undefined" whenever at least one payment existed.
+- Effect: on the Money tab, bank balance checks, subscription and EMI suggestions, passing-through records, loan details, old ATM review and the chosen cash pocket were not loaded.
+- Cause: `Money.js` converted the result of `fetchLiveTransactions()` to plain objects a second time. Screen code has no tests.
+- Fixed 2026-11-30 (version 1.5.2).
+
+## Card bill payment still shown as income in 1.5.2 (reported by the owner, 2026-12-01)
+- Probe with made-up wordings showed 1.5.2 still counted four card-company notices as income (also when linked to a saved card) and two as spending.
+- Cause: the check listed a few phrases, and only a saved-card credit was left out of totals, not out of the screen wording.
+- Fixed in 1.5.3: see LOGIC. The owner's exact message has not been seen; confirmation pending.

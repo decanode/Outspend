@@ -1,6 +1,6 @@
 import { UNCATEGORIZED, PROFIT_CATEGORY, isIncomeValue } from '../constants/categories'
 import { isForeignCurrency, dateLocale } from '../regions'
-import { isCardPaymentText } from './TransferDetector'
+import { isCardPaymentText, isCardReceiptNotice } from './TransferDetector'
 import { KIND, effectiveKind, isTransfer, isSpendingKind, ownAmount, passedOf, countedAmount, gainOf, roundMoney } from './MoneyKind'
 
 /** A stored category that spending views may use: never an income one. */
@@ -212,7 +212,7 @@ export const cardSpend = (card, txs, now = Date.now()) => {
   let spend = 0
   for (const t of live(txs)) {
     if (t.card_id !== card.id || t.timestamp < from || isForeignCurrency(t)) continue
-    if (t.type === 'DEBIT') spend += isCardPaymentText(t.raw_text) ? 0 : t.amount
+    if (t.type === 'DEBIT') spend += isCardPaymentText(t.raw_text) || isCardReceiptNotice(t.raw_text) ? 0 : t.amount
     else if (t.type === 'REFUND') spend -= t.amount
   }
   return Math.max(spend, 0)

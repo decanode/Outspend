@@ -32,6 +32,7 @@ import { registerBackgroundSync } from './src/services/BackgroundSync'
 import * as Notifications from 'expo-notifications'
 import { refreshReminders, ensureNotificationSetup, handleNotificationResponse } from './src/services/NotificationService'
 import { syncInbox } from './src/services/SmsIngest'
+import { refreshNotificationCapture } from './src/services/NotificationIngest'
 import { hasSmsPermission } from './src/services/Permissions'
 import { isLockActive } from './src/services/AppLock'
 import { shouldLockOnResume } from './src/services/LockLogic'
@@ -194,6 +195,7 @@ export default function App() {
       await registerBackgroundSync()
       await ensureNotificationSetup()
       if (await hasSmsPermission()) await syncInbox()
+      await refreshNotificationCapture()
       await refreshReminders()
       await afterChange() // pair transfers, check budgets, refresh the widget
     })().catch(e => console.error('Startup tasks failed', e))
@@ -229,6 +231,7 @@ export default function App() {
       if (state !== 'active') return
       try {
         if (await hasSmsPermission()) await syncInbox()
+        await refreshNotificationCapture()
         await refreshAccess()
       } catch (e) {
         console.error('Resume tasks failed', e)

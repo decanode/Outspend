@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "note": "Rules for reading payment notifications. The apps and wording below are NOT taken from real notifications yet: the formats are unverified placeholders until real samples are collected with the debug screen. Bank app package names marked verify must be checked on a real phone.",
+  "apps": [
+    { "package": "com.google.android.apps.nbu.paisa.user", "name": "Google Pay", "kind": "upi" },
+    { "package": "com.phonepe.app", "name": "PhonePe", "kind": "upi" },
+    { "package": "net.one97.paytm", "name": "Paytm", "kind": "upi" },
+    { "package": "in.org.npci.upiapp", "name": "BHIM", "kind": "upi" },
+    { "package": "com.snapwork.hdfc", "name": "HDFC Bank", "kind": "bank", "verify": true },
+    { "package": "com.csam.icici.bank.imobile", "name": "ICICI iMobile", "kind": "bank", "verify": true },
+    { "package": "com.sbi.lotusintouch", "name": "SBI YONO", "kind": "bank", "verify": true },
+    { "package": "com.sbi.SBIFreedomPlus", "name": "SBI YONO Lite", "kind": "bank", "verify": true },
+    { "package": "com.axis.mobile", "name": "Axis Bank", "kind": "bank", "verify": true },
+    { "package": "com.msf.kbank.mobile", "name": "Kotak", "kind": "bank", "verify": true },
+    { "package": "com.dreamplug.androidapp", "name": "CRED", "kind": "mixed", "verify": true },
+    { "package": "com.myairtelapp", "name": "Airtel Thanks", "kind": "mixed", "verify": true },
+    { "package": "in.amazon.mShop.android.shopping", "name": "Amazon Pay", "kind": "mixed", "verify": true },
+    { "package": "com.mobikwik_new", "name": "MobiKwik", "kind": "mixed", "verify": true },
+    { "package": "com.freecharge.android", "name": "Freecharge", "kind": "mixed", "verify": true }
+  ],
+  "generic": {
+    "ignore": [
+      "\\brequest(?:ed|s|ing)?\\b",
+      "\\b(?:pending|processing|in progress|awaiting)\\b",
+      "\\b(?:failed|declined|unsuccessful|could not|couldn't|not completed|expired|cancell?ed)\\b",
+      "\\b(?:reminder|due (?:on|by|in|soon)|pay now|overdue)\\b",
+      "\\b(?:offers?|cashbacks?|scratch|rewards?|coupons?|win|earn up to|get up to|invite|refer|discount)\\b",
+      "\\b(?:otp|one[- ]time|verification code|passcode)\\b",
+      "\\bwill be (?:debited|deducted|charged)\\b",
+      "\\b(?:mandate|autopay|auto-pay)\\b.*\\b(?:created|request|scheduled|set up|upcoming)\\b"
+    ],
+    "merchant": []
+  },
+  "packages": {
+    "com.google.android.apps.nbu.paisa.user": { "ignore": [], "merchant": [] },
+    "com.phonepe.app": { "ignore": [], "merchant": [] },
+    "net.one97.paytm": { "ignore": [], "merchant": [] },
+    "in.org.npci.upiapp": { "ignore": [], "merchant": [] }
+  }
+}

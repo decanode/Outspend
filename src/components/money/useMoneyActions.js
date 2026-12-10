@@ -1,6 +1,7 @@
 // Every Money-tab write: confirmation first, then Undo where the data API can put things back.
 import { useCallback, useState } from 'react'
 import { Alert } from 'react-native'
+import { relinkAccounts } from '../../data/accountLinks'
 import { updateAccount, reconcileAccount, deleteAccount, setCardDue, clearCardDue, recordCardPayment, deleteCard } from '../../data/accounts'
 import { adjustCashPocket, undoCashAdjustment, recordCashWithdrawal, assignWithdrawalSource, applyAtmHistory, undoAtmHistory, setCashPocket } from '../../data/cash'
 import { acceptStatedBalance, undoAcceptedBalance } from '../../data/balances'
@@ -57,7 +58,7 @@ export default function useMoneyActions({ close, reload }) {
   }
 
   const setBalance = (account, value, clear) => run(async () => {
-    const previous = { balance: account.balance, last_reconciled_at: account.last_reconciled_at }
+    const previous = { balance: account.balance, last_reconciled_at: account.last_reconciled_at, no_balance: !!account.no_balance }
     await reconcileAccount(account, value)
     clear()
     finish(`${account.name} balance updated`, () => updateAccount(account, previous))
@@ -154,8 +155,8 @@ export default function useMoneyActions({ close, reload }) {
   const confirmDelete = (title, remove, message = 'This cannot be undone. Your transactions are not deleted.') =>
     confirm(title, message, 'Delete', async () => { close(); await remove(); buzz(); reload() }, 'destructive')
 
-  const removeAccount = (account) => confirmDelete('Delete account?', () => deleteAccount(account))
-  const removeCard = (card) => confirmDelete('Delete card?', () => deleteCard(card))
+  const removeAccount = (account) => confirmDelete('Delete account?', async () => { await deleteAccount(account); await relinkAccounts() })
+  const removeCard = (card) => confirmDelete('Delete card?', async () => { await deleteCard(card); await relinkAccounts() })
   const removeSubscription = (sub) => confirmDelete('Delete subscription?', async () => {
     await cancelSubscriptionReminder(sub)
     await deleteSubscription(sub)

@@ -8,7 +8,7 @@ import com.facebook.react.uimanager.ViewManager
 /** Registers the app's own native modules (SMS inbox access, home-screen widget bridge). */
 class SmsPackage : ReactPackage {
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
-        return listOf(SmsModule(reactContext), WidgetModule(reactContext))
+        return listOf(SmsModule(reactContext), WidgetModule(reactContext), NotificationModule(reactContext))
     }
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> {

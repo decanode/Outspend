@@ -1,6 +1,6 @@
 // The one payment screen (DESIGN.md N14): which rows apply, their wording, and what a small editor saves. Pure.
 import { buildEntry, amountToInput } from './EntryInput'
-import { KIND, effectiveKind, isTransfer, roundMoney } from './MoneyKind'
+import { KIND, effectiveKind, isTransfer, isCardBillReceipt, roundMoney } from './MoneyKind'
 import { isCashMove } from './CashPocket'
 import { UNKNOWN_VENDOR } from './RuleEngine'
 import { formatMoney } from './Analytics'
@@ -50,6 +50,7 @@ export const editPatch = (tx, field, changes, { now, decimal, decimals }) => {
   for (const key of FIELDS[field]) {
     if (values[key] !== undefined && (values[key] ?? null) !== (tx[key] ?? null)) patch[key] = values[key]
   }
+  if (field === 'source' && ('account_id' in patch || 'card_id' in patch)) patch.link_source = 'USER'
   if (tx.needs_review) patch.needs_review = false
   return { patch }
 }
@@ -88,6 +89,7 @@ export const rowsFor = (tx, linked = null) => {
 
 export const sourceLabel = (tx) => {
   if (isCashMove(tx)) return 'Taken from'
+  if (isCardBillReceipt(tx)) return 'Card paid'
   return tx.type === 'DEBIT' ? 'Paid from' : 'Received in'
 }
 
@@ -102,7 +104,7 @@ export const sourceValue = (tx, accounts, cards) => {
 /** The two lines under the amount: how it was paid, then where the entry came from. */
 export const howPaid = (tx) => {
   const mode = tx.payment_mode
-  const type = TYPE_LABELS[tx.type] || tx.type
+  const type = isCardBillReceipt(tx) ? 'Card bill paid' : TYPE_LABELS[tx.type] || tx.type
   const first = mode ? `${type}, payment mode: ${mode}` : type
   const source = SOURCE_LABELS[tx.source] || tx.source
   return [first, [source ? `Source: ${source}` : null, tx.last4 ? `account or card ••${tx.last4}` : null].filter(Boolean).join(', ')]
@@ -111,6 +113,7 @@ export const howPaid = (tx) => {
 export const transferNote = (tx) => {
   if (isCashMove(tx)) return 'Cash moved to your pocket. Not counted as spending.'
   if (!isTransfer(tx)) return null
+  if (isCardBillReceipt(tx)) return 'Card bill paid. Card purchases count as spending when you make them, so this is not counted again. Add any missing purchases.'
   let why = 'detected'
   if (tx.kind_source === 'RULE') why = 'saved for this payee'
   else if (tx.kind_source === 'USER' || tx.transfer === 'USER') why = 'you marked it'

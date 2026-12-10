@@ -11,4 +11,6 @@ export default class CreditCard extends Model {
   @field('billing_day') billing_day
   @field('opening_due') opening_due
   @field('opening_due_at') opening_due_at
+  @field('bank') bank
+  @field('aliases') aliases
 }

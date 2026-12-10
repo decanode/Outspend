@@ -5,7 +5,7 @@ import { createTransaction } from './transactions'
 export const observeAccounts = () => watch(col('accounts').query())
 export const observeCards = () => watch(col('credit_cards').query())
 
-export const createAccount = ({ name, type, balance, last4 }) =>
+export const createAccount = ({ name, type, balance, last4, bank = null, aliases = null, card_digits = null, no_balance = false }) =>
   database.write(() =>
     col('accounts').create(a => {
       const now = Date.now()
@@ -15,6 +15,10 @@ export const createAccount = ({ name, type, balance, last4 }) =>
       a.last_reconciled_at = now
       a.last4 = last4 || null
       a.created_at = now
+      a.bank = bank || null
+      a.aliases = aliases || null
+      a.card_digits = card_digits || null
+      a.no_balance = !!no_balance
     })
   )
 
@@ -22,15 +26,17 @@ export const updateAccount = (account, patch) => database.write(() => account.up
 
 /** The user states the real balance: it becomes the new baseline from now on. */
 export const reconcileAccount = (account, actualBalance) =>
-  updateAccount(account, { balance: actualBalance, last_reconciled_at: Date.now() })
+  updateAccount(account, { balance: actualBalance, last_reconciled_at: Date.now(), no_balance: false })
 
 export const deleteAccount = (account) => database.write(() => account.destroyPermanently())
 
-export const createCard = ({ name, limit, last4, billing_day, opening_due = null }) =>
+export const createCard = ({ name, limit, last4, billing_day, opening_due = null, bank = null, aliases = null }) =>
   database.write(() =>
     col('credit_cards').create(c => {
       c.name = name.trim()
-      c.limit = limit
+      c.limit = limit || 0 // 0 = not known
+      c.bank = bank || null
+      c.aliases = aliases || null
       c.current_spend = 0
       c.last4 = last4 || null
       c.billing_day = billing_day || 1

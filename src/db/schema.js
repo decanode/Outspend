@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 9,
+  version: 10,
   tables: [
     tableSchema({
       // N19 the user's own borrowing. See services/Loans.js. Money passed on stays in pass_records.
@@ -75,7 +75,7 @@ export default appSchema({
         { name: 'type', type: 'string' }, // DEBIT, CREDIT, REFUND
         { name: 'timestamp', type: 'number', isIndexed: true },
         { name: 'category', type: 'string', isOptional: true },
-        { name: 'source', type: 'string' }, // SMS, GMAIL, MANUAL, VOICE, VERIFIED_SMS
+        { name: 'source', type: 'string' }, // SMS, NOTIFICATION, GMAIL, MANUAL, VOICE, VERIFIED_SMS, VERIFIED_NOTIFICATION
         { name: 'raw_text', type: 'string', isOptional: true },
         { name: 'external_id', type: 'string', isOptional: true, isIndexed: true },
         { name: 'needs_review', type: 'boolean' },
@@ -105,6 +105,7 @@ export default appSchema({
         { name: 'category_sub', type: 'string', isOptional: true }, // food sub-type id
         { name: 'pass_amount', type: 'number', isOptional: true }, // part held by passing-through records; counts nowhere
         { name: 'gain_amount', type: 'number', isOptional: true }, // profit part of investment money coming back; counts as income
+        { name: 'link_source', type: 'string', isOptional: true }, // N21 account link: AUTO (the app) | USER (chosen, never changed)
       ]
     }),
     tableSchema({
@@ -140,6 +141,8 @@ export default appSchema({
         { name: 'billing_day', type: 'number', isOptional: true }, // day of month the cycle starts
         { name: 'opening_due', type: 'number', isOptional: true }, // amount owed at opening_due_at (null = not set)
         { name: 'opening_due_at', type: 'number', isOptional: true },
+        { name: 'bank', type: 'string', isOptional: true }, // N21: used to recognise its messages
+        { name: 'aliases', type: 'string', isOptional: true }, // short names, comma separated
       ]
     }),
     tableSchema({
@@ -167,6 +170,10 @@ export default appSchema({
         { name: 'last_reconciled_at', type: 'number' },
         { name: 'last4', type: 'string', isOptional: true },
         { name: 'created_at', type: 'number' },
+        { name: 'bank', type: 'string', isOptional: true }, // N21
+        { name: 'aliases', type: 'string', isOptional: true },
+        { name: 'card_digits', type: 'string', isOptional: true }, // debit card endings, comma separated
+        { name: 'no_balance', type: 'boolean', isOptional: true }, // set up without a balance: left out of totals until one is typed
       ]
     }),
     tableSchema({

@@ -9,7 +9,10 @@ export const REDELIVERY_WINDOW_MS = 2 * MINUTE
 export const SUSPECT_WINDOW_MS = 10 * MINUTE
 const CROSS_SENDER_WINDOW_MS = 3 * MINUTE
 
-const SMS_SOURCES = ['SMS', 'VERIFIED_SMS']
+const SMS_SOURCES = ['SMS', 'VERIFIED_SMS', 'NOTIFICATION', 'VERIFIED_NOTIFICATION']
+// One payment may be told by a bank text and by an app notification a moment apart.
+const CROSS_SOURCE_WINDOW_MS = 3 * MINUTE
+const fromNotification = (t) => t.source === 'NOTIFICATION' || t.source === 'VERIFIED_NOTIFICATION'
 
 const REF = /(?<![a-z])(?:upi\s*(?:ref(?:erence)?)?|ref(?:erence)?|refno|rrn|utr|txn\s*(?:id|ref)|transaction\s*(?:id|reference))(?![a-z])\.?\s*(?:(?:no|number|id)(?![a-z])\.?)?\s*[:#/-]?\s*([a-z0-9]{9,30})/gi
 // References that stay the same from one payment to the next.
@@ -61,6 +64,12 @@ export const compareMessages = (a, b) => {
     return { level: 'SAME', reason: 'REDELIVERY' }
   }
 
+  // A notification and a bank text for one payment: same amount, a few minutes apart, payee not contradicting.
+  // Two notifications (or two texts) never merge without a reference: they may be two purchases.
+  if (fromNotification(a) !== fromNotification(b) && gap <= CROSS_SOURCE_WINDOW_MS && !last4Clash && merchantsCompatible(a, b)) {
+    return { level: 'SAME', reason: 'CROSS_SOURCE' }
+  }
+
   if (gap > SUSPECT_WINDOW_MS || last4Clash) return null
   // One sender giving two different references is reporting two payments.
   if (sameSender && refsA.length && refsB.length) return null
@@ -77,6 +86,11 @@ const redeliveryUsed = (row, rows) =>
     return (o.dup_of === row.id && o.dup_state !== 'SUSPECT') || (row.dup_of === o.id && row.dup_state !== 'SUSPECT')
   })
 
+/** A notification/text pair already belongs together, so a third copy is another payment. */
+const crossPairUsed = (row, rows) =>
+  rows.some(o => o.id !== row.id && fromNotification(o) !== fromNotification(row) &&
+    ((o.dup_of === row.id && o.dup_state === 'MERGED') || (row.dup_of === o.id && row.dup_state === 'MERGED')))
+
 /**
  * What a new message repeats among stored rows: { level, reason, target } or null.
  * `target` is the payment to point at. Weak matches only point at payments that are still counted.
@@ -89,6 +103,7 @@ export const findDoubleMessage = (draft, rows) => {
     if (!hit) continue
     // This copy already has its pair, so another one may well be a second purchase.
     if (hit.reason === 'REDELIVERY' && redeliveryUsed(row, rows)) hit = { level: 'SUSPECT', reason: 'CLOSE' }
+    if (hit.reason === 'CROSS_SOURCE' && crossPairUsed(row, rows)) hit = { level: 'SUSPECT', reason: 'CLOSE' }
     // A redelivered text belongs to the exact copy it came from; other matches follow the kept payment.
     const kept = row.dup_state === 'MERGED' && rows.find(r => r.id === row.dup_of)
     const target = hit.reason === 'REDELIVERY' ? row : kept || row

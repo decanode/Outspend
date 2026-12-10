@@ -54,8 +54,42 @@ const thanksForCardBill = (text) =>
   text.split(SENTENCE_END).some(s =>
     !BILL_FOOTER.test(s) && (TO_YOUR_CARD.test(s) || (ON_YOUR_CARD.test(s) && !/\bat\b/i.test(text))))
 
+// The card company's side of a bill payment: it says your payment arrived on your card. Banks word
+// this many ways, so it is read by meaning, one sentence at a time: a payment, the card as the place
+// it went (not the means of paying), and a word saying it got there.
+const NOT_YOURS = '(?!(?:debit|gift|loyalty|prepaid|metro|travel|sim|from|via|using|thru|through|with|by|at|order)\\b)'
+// "credit card", "CC", or a card named by its number ("card ending 1234", "Card XX1234", "card no. 1234").
+const THE_CARD = '(?:credit\\s*card\\b|cc\\b|card\\s+(?:ending\\b|(?:no\\.?\\s*)?[x*]*\\d{3,}))'
+const WORDS = `(?:${NOT_YOURS}[\\w&-]+\\s+){0,4}?`
+const CARD_IS_DESTINATION = [
+  // "... to / towards / for your <bank> credit card"
+  new RegExp(`\\b(?:to|towards|for|into|in)\\s+(?:your\\s+|ur\\s+|the\\s+)?${WORDS}${THE_CARD}`, 'i'),
+  // "we have credited your <bank> card ..."
+  new RegExp(`\\bcredited\\s+(?:your|ur)\\s+${WORDS}${THE_CARD}`, 'i'),
+  // "your <bank> card XX1234 has been credited"
+  new RegExp(`\\b(?:your|ur)\\s+${WORDS}${THE_CARD}[^;]{0,30}?\\b(?:has been|is|was|stands)\\s+credited\\b`, 'i'),
+]
+// "on your card" is also how a purchase is worded: it counts only when no shop ("at ...") is named.
+const ON_THE_CARD = new RegExp(`\\b(?:on|against)\\s+(?:your\\s+|ur\\s+|the\\s+)?${WORDS}${THE_CARD}`, 'i')
+const AT_A_PLACE = /\bat\s+(?!\d|any\b|the time\b)/i
+const ARRIVED = /\b(?:credited|received|posted|applied)\b|\bthank you for (?:the |your |making (?:a |the )?)?payment\b/i
+const PAYMENT_WORD = /\b(?:payment|pymt|pmt|paid)\b/i
+// Anything else that puts money on a card, money leaving an account, or a purchase.
+const NOT_A_BILL_PAYMENT = /\b(?:refund(?:ed)?|revers(?:al|ed)|cash\s?back|rewards?|salary|dispute|charge\s?back|debited|spent|purchased?|withdrawn|order|merchant|debit\s*card)\b|\b(?:txn|transaction) of\b/i
+const INTO_AN_ACCOUNT = /\b(?:credited|received|deposited)\s+(?:to|in|into)\s+(?:your\s+|ur\s+|the\s+)?(?:[a-z]+\s+){0,2}?(?:a\/c|acct?|account)\b/i
+
+export const isCardReceiptNotice = (text) =>
+  !!text && PAYMENT_WORD.test(text) && !NOT_A_BILL_PAYMENT.test(text) && !INTO_AN_ACCOUNT.test(text) &&
+  text.split(SENTENCE_END).some(s => !BILL_FOOTER.test(s) && ARRIVED.test(s) &&
+    (CARD_IS_DESTINATION.some(re => re.test(s)) || (ON_THE_CARD.test(s) && !AT_A_PLACE.test(text))))
+
+/** Money arriving on a card to pay its bill, by the message's wording. */
+export const isCardBillReceiptText = (text) =>
+  isCardReceiptNotice(text) || (!!text && !NOT_A_BILL_PAYMENT.test(text) && thanksForCardBill(text))
+
 export const looksLikeTransfer = (text) =>
-  !!text && (isCardPaymentText(text) || namesCardBill(text) || thanksForCardBill(text) || TRANSFER_TEXT.some(re => re.test(text)))
+  !!text && (isCardPaymentText(text) || isCardReceiptNotice(text) || namesCardBill(text) || thanksForCardBill(text) ||
+    TRANSFER_TEXT.some(re => re.test(text)))
 
 const owner = (t) => t.account_id || t.card_id || null
 

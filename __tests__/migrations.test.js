@@ -36,7 +36,22 @@ const sameAsSchema = (table, cols) => {
 }
 
 describe('schema migrations', () => {
-  test('schema is at v9', () => expect(schema.version).toBe(9))
+  test('schema is at v10', () => expect(schema.version).toBe(10))
+
+  test('v9 -> v10 only adds the optional account-matching columns', () => {
+    const steps = stepsForMigration({ migrations, fromVersion: 9, toVersion: 10 })
+    expect(steps.map(s => s.type)).toEqual(['add_columns', 'add_columns', 'add_columns'])
+    const { added } = collect(steps)
+    expect(Object.fromEntries(Object.entries(added).map(([t, cols]) => [t, cols.map(c => c.name)]))).toEqual({
+      transactions: ['link_source'], accounts: ['bank', 'aliases', 'card_digits', 'no_balance'], credit_cards: ['bank', 'aliases'],
+    })
+    for (const [table, cols] of Object.entries(added)) {
+      for (const c of cols) {
+        expect(c.isOptional).toBe(true)
+        expect(schema.tables[table].columns[c.name]).toMatchObject({ type: c.type, isOptional: true })
+      }
+    }
+  })
 
   test('v7 -> v8 only adds the optional profit-part column', () => {
     const steps = stepsForMigration({ migrations, fromVersion: 7, toVersion: 8 })
@@ -88,11 +103,13 @@ describe('schema migrations', () => {
   test('v1 -> v2 adds every v2 column and the accounts table', () => {
     const steps = stepsForMigration({ migrations, fromVersion: 1, toVersion: 2 })
     const { added, created } = collect(steps)
-    const v2Tx = Object.keys(schema.tables.transactions.columns).filter(c => !V1.transactions.includes(c) && !['transfer', 'tags', 'my_share', 'currency', ...V5_TRANSACTIONS, ...V6_TRANSACTIONS, 'pass_amount', 'gain_amount'].includes(c))
+    const v2Tx = Object.keys(schema.tables.transactions.columns).filter(c => !V1.transactions.includes(c) && !['transfer', 'tags', 'my_share', 'currency', ...V5_TRANSACTIONS, ...V6_TRANSACTIONS, 'pass_amount', 'gain_amount', 'link_source'].includes(c))
     expect((added.transactions || []).map(c => c.name).sort()).toEqual(v2Tx.sort())
     expect(v2Tx.sort()).toEqual([...V2_TRANSACTIONS_EXTRA].sort())
     expect(Object.keys(created)).toEqual(['accounts'])
-    sameAsSchema('accounts', created.accounts)
+    // The columns added to accounts in v10 come from that migration, not from this one.
+    const v10 = collect(stepsForMigration({ migrations, fromVersion: 9, toVersion: 10 })).added.accounts
+    sameAsSchema('accounts', [...created.accounts, ...v10])
   })
 
   test('v2 -> v3 adds transfer/tags/my_share and the budgets, goals, splits tables', () => {
@@ -113,12 +130,12 @@ describe('schema migrations', () => {
     expect(schema.tables.transactions.columns.currency).toMatchObject({ type: 'string', isOptional: true })
   })
 
-  test('a fresh v1 install can reach v7 in one go', () => {
-    const steps = stepsForMigration({ migrations, fromVersion: 1, toVersion: 8 })
+  test('a fresh v1 install can reach the newest version in one go', () => {
+    const steps = stepsForMigration({ migrations, fromVersion: 1, toVersion: schema.version })
     expect(steps).toBeTruthy()
     const { added, created } = collect(steps)
     const allNewTx = Object.keys(schema.tables.transactions.columns).filter(c => !V1.transactions.includes(c))
     expect(added.transactions.map(c => c.name).sort()).toEqual(allNewTx.sort())
-    expect(Object.keys(created).sort()).toEqual(['accounts', 'budgets', 'categories', 'goals', 'pass_legs', 'pass_records', 'splits'])
+    expect(Object.keys(created).sort()).toEqual(['accounts', 'budgets', 'categories', 'goals', 'loan_payments', 'loans', 'pass_legs', 'pass_records', 'splits'])
   })
 })

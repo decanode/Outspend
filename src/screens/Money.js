@@ -5,7 +5,10 @@ import { Q } from '@nozbe/watermelondb'
 import { Ionicons } from '@expo/vector-icons'
 import { makeStyles, useTheme } from '../theme/ThemeContext'
 import { col, toPlain, watch } from '../data/util'
-import { observeAccounts, observeCards, createAccount, updateAccount, createCard, updateCard } from '../data/accounts'
+import { observeAccounts, observeCards } from '../data/accounts'
+import { saveAccountForm, saveCardForm } from '../data/accountLinks'
+import AccountSetup from '../components/accounts/AccountSetup'
+import { UNASSIGNED } from '../services/LedgerFilter'
 import { observeBalanceMovements, listAtmHistoryCandidates, listAppliedAtmHistory, getCashSummary } from '../data/cash'
 import { listBalanceChecks } from '../data/balances'
 import { observeBudgets, saveBudget } from '../data/budgets'
@@ -15,7 +18,7 @@ import { observeSplits } from '../data/splits'
 import { fetchLiveTransactions } from '../data/transactions'
 import { getSettings, peekSettings } from '../services/Settings'
 import { buzz } from '../services/Haptics'
-import { moneySummary, budgetView, planInsights, suggestionsFrom, owedView, signedMoney } from '../services/MoneyView'
+import { moneySummary, budgetView, planInsights, suggestionsFrom, owedView, signedMoney, accountActivity } from '../services/MoneyView'
 import { HeroHeader } from '../components/kit'
 import { Button, EmptyState, Snackbar } from '../components/ui'
 import { AccountForm, CardForm, SubscriptionForm, CashCountForm, WithdrawalForm } from '../components/AccountForms'
@@ -54,7 +57,7 @@ const loadUnobserved = async () => {
     getSettings(), listBalanceChecks(), fetchLiveTransactions(), fetchSubscriptions(),
     listAtmHistoryCandidates(), listAppliedAtmHistory(), fetchPassSummaries(),
   ])
-  const plainTxs = txs.map(toPlain)
+  const plainTxs = txs // fetchLiveTransactions already gives plain objects
   const plainSubs = subs.map(toPlain)
   const [loans, loanLinks] = await Promise.all([fetchLoans(), fetchLoanPayments()])
   // Loans also need hidden rows: a merged double stands for the payment that was kept.
@@ -119,6 +122,10 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
     }
   }, [recent, budgets, subscriptions, loaded])
 
+  // N21: what moved through each account and card in the current pay cycle or month.
+  const activity = useMemo(() => accountActivity({
+    txs: recent.map(toPlain), salarySource: peekSettings().salarySource, now: Math.max(loaded.at, new Date().getTime()),
+  }), [recent, loaded])
   const goalRows = useMemo(() => goals.map(toPlain), [goals])
   const owed = useMemo(() => owedView(splits.map(toPlain), foreign.map(toPlain)), [splits, foreign])
   const subRows = useMemo(() => subscriptions.map(toPlain), [subscriptions])
@@ -162,6 +169,7 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
 
   const pickAdd = async (choice) => {
     if (choice === 'withdrawal') return open('withdrawal')
+    if (choice === 'setup') return open('setup')
     if (choice !== 'cash') return open(`${choice}Form`)
     const pocket = summary.accountRows.find(r => r.isPocket)
     if (pocket) return open('account', pocket.id)
@@ -196,7 +204,9 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
           </TouchableOpacity>
         )}
       >
-        {hasMoney ? (
+        {summary.totalUnknown ? (
+          <Text style={styles.heroText}>Open an account below and type its balance to see the money you have right now.</Text>
+        ) : hasMoney ? (
           <View accessible>
             <Text style={styles.heroText}>Money you have right now</Text>
             <Text style={styles.total} numberOfLines={1} adjustsFontSizeToFit>{signedMoney(summary.total)}</Text>
@@ -222,7 +232,8 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
             <Button title="Add your first item" onPress={() => open('add')} />
           </>
         ) : null}
-        <AccountsSection summary={summary} atm={loaded.atm} onAccount={(id) => open('account', id)} onCard={(id) => open('card', id)}
+        <AccountsSection summary={summary} activity={activity} onUnlinked={() => viewTransactions(UNASSIGNED)}
+          atm={loaded.atm} onAccount={(id) => open('account', id)} onCard={(id) => open('card', id)}
           onUnmatched={() => open('unmatched')} onAtmHistory={() => open('atm')} />
         <BudgetsSection view={plan.budgets} onEdit={(id) => open('budgetForm', id)} />
         <GoalsSection goals={goalRows} surplus={plan.surplus} onEdit={(id) => open('goalForm', id)} onAddMoney={(id) => open('goalMoney', id)} />
@@ -239,13 +250,13 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
       {kind === 'passForm' ? <RecordForm saveLabel="Create record" onSave={startRecord} onClose={close} /> : null}
       {kind === 'passRecord' ? <RecordPage key={sheet.id} recordId={sheet.id} onClose={() => { close(); reload() }} /> : null}
       {accountRow ? (
-        <AccountSheet key={accountRow.id} row={accountRow} onClose={close}
+        <AccountSheet key={accountRow.id} row={accountRow} activity={activity} onClose={close}
           onAdjust={(row, value, clear) => actions.adjust({ ...row, account: model(accounts, row.id) }, value, clear)}
           onUseBank={actions.acceptBankFigure} onView={viewTransactions} onEdit={(id) => open('accountForm', id)}
           onWithdrawal={() => open('withdrawal')} onUsePocket={actions.choosePocket} />
       ) : null}
       {cardRow ? (
-        <CardSheet key={cardRow.id} row={cardRow} onClose={close}
+        <CardSheet key={cardRow.id} row={cardRow} activity={activity} onClose={close}
           onSetDue={(card, value) => actions.setDue(model(cards, card.id), value)}
           onEstimate={(card) => actions.backToEstimate(model(cards, card.id))}
           onPayment={(card, value) => actions.cardPayment(model(cards, card.id), value)}
@@ -274,12 +285,11 @@ const Money = ({ accounts, cards, subscriptions, budgets, goals, splits, movemen
       <WithdrawalForm visible={kind === 'withdrawal'} accounts={banks} onClose={close} onSave={actions.saveWithdrawal} />
       <AccountForm visible={kind === 'accountForm'} account={accountEdit} onClose={close}
         onDelete={() => actions.removeAccount(accountEdit)}
-        onSave={(v) => save(() => (accountEdit
-          ? updateAccount(accountEdit, { name: v.name.trim(), type: v.type, last4: v.last4 })
-          : createAccount(v)))} />
+        onSave={(v) => save(() => saveAccountForm(accountEdit, v))} />
       <CardForm visible={kind === 'cardForm'} card={cardEdit} onClose={close}
         onDelete={() => actions.removeCard(cardEdit)}
-        onSave={(v) => save(() => (cardEdit ? updateCard(cardEdit, { ...v, name: v.name.trim() }) : createCard(v)))} />
+        onSave={(v) => save(() => saveCardForm(cardEdit, v))} />
+      {kind === 'setup' ? <AccountSetup onClose={() => { close(); reload() }} /> : null}
       <SubscriptionForm visible={kind === 'subscriptionForm'} subscription={subEdit} onClose={close}
         group={subEdit ? groupFor(subEdit.id) : undefined}
         onSave={(v) => { close(); actions.saveSubscription(subEdit, v) }} />

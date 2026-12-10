@@ -1,0 +1,18 @@
+{
+  "_README": "PLACEHOLDER fixtures. These wordings are INVENTED to exercise the parser. They are NOT real notification formats from any app and must not be read as such. Replace or add real, anonymised samples as separate files in this folder (collect them with the developer 'Notification samples' screen). Each entry: { name, package, title, text, bigText, expect } where expect is null (must be ignored) or { type, amount, merchant? }.",
+  "cases": [
+    { "name": "placeholder: paid someone", "package": "com.phonepe.app", "title": "Paid ₹120", "text": "to Ramesh Kumar", "bigText": "", "expect": { "type": "DEBIT", "amount": 120, "merchant": "Ramesh Kumar" } },
+    { "name": "placeholder: payment sent, amount with commas and decimals", "package": "com.google.android.apps.nbu.paisa.user", "title": "Payment sent", "text": "You paid Rs. 1,250.50 to Fresh Mart", "bigText": "", "expect": { "type": "DEBIT", "amount": 1250.5, "merchant": "Fresh Mart" } },
+    { "name": "placeholder: received money", "package": "net.one97.paytm", "title": "Money received", "text": "INR 300 received from Anita Rao", "bigText": "", "expect": { "type": "CREDIT", "amount": 300, "merchant": "Anita Rao" } },
+    { "name": "placeholder: card spend in a bank app", "package": "com.snapwork.hdfc", "title": "Card spend", "text": "Rs 85 spent on card ending 1234 at Tea Stall", "bigText": "", "expect": { "type": "DEBIT", "amount": 85, "merchant": "Tea Stall" } },
+    { "name": "placeholder: refund", "package": "com.phonepe.app", "title": "Refund received", "text": "Refund of ₹60 from Fresh Mart", "bigText": "", "expect": { "type": "REFUND", "amount": 60 } },
+    { "name": "placeholder: big text is used when longer", "package": "com.phonepe.app", "title": "Payment successful", "text": "₹45", "bigText": "Paid ₹45 to Chai Point", "expect": { "type": "DEBIT", "amount": 45, "merchant": "Chai Point" } },
+    { "name": "placeholder: request for money is not a payment", "package": "com.phonepe.app", "title": "Payment request", "text": "Meera requested ₹500 from you", "bigText": "", "expect": null },
+    { "name": "placeholder: failed payment creates nothing", "package": "com.google.android.apps.nbu.paisa.user", "title": "Payment failed", "text": "₹200 to Fresh Mart could not be completed", "bigText": "", "expect": null },
+    { "name": "placeholder: pending payment creates nothing", "package": "net.one97.paytm", "title": "Payment pending", "text": "₹150 to Fresh Mart is pending", "bigText": "", "expect": null },
+    { "name": "placeholder: promo", "package": "com.phonepe.app", "title": "Offer for you", "text": "Get up to ₹100 cashback on your next recharge", "bigText": "", "expect": null },
+    { "name": "placeholder: reminder", "package": "com.snapwork.hdfc", "title": "Bill reminder", "text": "Your card bill of Rs 4,000 is due on 20 Dec", "bigText": "", "expect": null },
+    { "name": "placeholder: one-time code", "package": "com.snapwork.hdfc", "title": "Code", "text": "Your OTP is 482913. Never share it. Rs 500 payment", "bigText": "", "expect": null },
+    { "name": "placeholder: an app that is not listed", "package": "com.example.chat", "title": "Paid ₹120", "text": "to Ramesh Kumar", "bigText": "", "expect": null }
+  ]
+}

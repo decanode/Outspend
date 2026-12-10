@@ -34,6 +34,11 @@ import { pasteAndOffer } from '../components/captureFlow'
 import { clearPendingCaptures, drainPendingCaptures } from '../services/PendingCaptures'
 import { describeEntry, NOTHING_RECEIVED } from '../services/CaptureStatus'
 import { useApp } from '../AppContext'
+import NotificationAccessSheet from '../components/notifications/NotificationAccessSheet'
+import useNotificationAccess from '../components/notifications/useNotificationAccess'
+import NotificationDebug from './NotificationDebug'
+import { clearQueue, clearDebugLog, isDebugBuild } from '../native/NotificationCapture'
+import { notificationStatusLine } from '../services/NotificationAccess'
 
 const RANGES = [[30, '30 days'], [90, '90 days'], [180, '6 months'], [365, '1 year']]
 
@@ -112,6 +117,11 @@ export default function Settings({ navigation }) {
   const [showHelp, setShowHelp] = useState(false)
   const ios = Platform.OS === 'ios'
   const [skippedCount, setSkippedCount] = useState(0)
+  const notif = useNotificationAccess()
+  const [showNotif, setShowNotif] = useState(false)
+  const [showNotifDebug, setShowNotifDebug] = useState(false)
+  const [debugBuild, setDebugBuild] = useState(false)
+  useEffect(() => { isDebugBuild().then(setDebugBuild) }, [])
 
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick(t => t + 1), [])
@@ -197,6 +207,8 @@ export default function Settings({ navigation }) {
     await clearSkipped()
     await clearWidget()
     await clearPendingCaptures() // anything the iPhone action queued while this ran
+    await clearQueue() // payment notifications read but not yet saved
+    await clearDebugLog()
     await restartOnboarding()
   }
 
@@ -281,6 +293,10 @@ export default function Settings({ navigation }) {
             <NavRow icon="pulse-outline" title="Check automatic capture" subtitle="See what arrived last" onPress={checkCapture} />
           </>
         ) : <NavRow icon="sync-outline" title="Sync SMS now" onPress={resync} />}
+        {notif.available ? (
+          <NavRow icon="notifications-outline" title="Payment notifications" subtitle={notificationStatusLine(notif)} onPress={() => setShowNotif(true)} />
+        ) : null}
+        {notif.available && debugBuild ? <NavRow icon="bug-outline" title="Notification samples (developer)" onPress={() => setShowNotifDebug(true)} /> : null}
         {ios ? null : <NavRow icon="calendar-outline" title="Change history start date" onPress={() => setShowRange(true)} />}
         <NavRow icon="pricetags-outline" title="Manage merchant rules" onPress={() => setShowRules(true)} />
         <NavRow icon="mail-unread-outline" title={skippedCount > 0 ? `Review skipped messages (${skippedCount})` : 'Review skipped messages'} onPress={() => setShowSkipped(true)} />
@@ -434,6 +450,8 @@ export default function Settings({ navigation }) {
       ) : null}
 
       {showHelp ? <HowToCapture onClose={() => setShowHelp(false)} /> : null}
+      {showNotif ? <NotificationAccessSheet enabled={notif.enabled} onClose={() => { setShowNotif(false); notif.refresh() }} /> : null}
+      {showNotifDebug ? <NotificationDebug onClose={() => setShowNotifDebug(false)} /> : null}
       {showSkipped ? <SkippedMessages onClose={() => setShowSkipped(false)} onChanged={reload} /> : null}
       {showRules ? <MerchantRules onClose={() => setShowRules(false)} /> : null}
     </View>
