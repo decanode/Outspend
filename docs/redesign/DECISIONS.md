@@ -195,3 +195,5 @@ Small reversible choices for loans and subscription states (details in LOGIC.md 
 - **D-V-9** `breezy` is the midpoint of calm and choppy; night follows the phone's clock for calm, breezy and choppy seas.
 - **D-V-10** Rescue: the raise is never smaller than the shortfall; only "keep going" hides the sheet for the period. Amounts shown are what can be spent each day for the days left, not the planned day.
 - **D-V-11** Dry dock is a ceremony of its own (a refit), so a lower boat is never framed as a loss.
+- **D-V-12** Today fully replaces the pot hero with the scene; the pot components are kept in the code but unused. The sheet does not move the scene when it opens (a possible later refinement).
+- **D-V-13** The share card is left out: it needs an image-capture library for a feature that is optional. Nothing about amounts would be shared in any case.

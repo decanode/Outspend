@@ -1,15 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { View, Text, ScrollView, TouchableOpacity, Pressable, AppState, useWindowDimensions, Platform } from 'react-native'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { View, Text, TouchableOpacity, AppState, Platform, StyleSheet } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
-import usePotMotion from '../components/usePotMotion'
-import PotCoins from '../components/kit/PotCoins'
+import { StatusBar } from 'expo-status-bar'
 import { pasteAndOffer } from '../components/captureFlow'
 import HowToCapture from './HowToCapture'
 import withObservables from '@nozbe/with-observables'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { makeStyles, useTheme } from '../theme/ThemeContext'
-import { HeroHeader, ListRow, Pot } from '../components/kit'
+import { ListRow } from '../components/kit'
 import { Button, Sheet } from '../components/ui'
 import TransactionForm from '../components/TransactionForm'
 import TransactionDetail from '../components/TransactionDetail'
@@ -23,7 +22,7 @@ import { detectSalary } from '../services/Planning'
 import { salaryKey } from '../services/PayCycle'
 import { buildSortQueue, sortSummary } from '../services/SortQueue'
 import {
-  potLine, potShare, budgetInvite, flagNotes, workingSteps, paydayLine, todaySpends, periodNoun, longDay, clockTime,
+  potLine, budgetInvite, flagNotes, workingSteps, paydayLine, todaySpends, periodNoun, longDay, clockTime,
 } from '../services/TodayText'
 import { peekSettings, updateSettings } from '../services/Settings'
 import { observeAccounts, observeCards } from '../data/accounts'
@@ -36,12 +35,19 @@ import { confirmSalarySource, dismissSalaryCandidate } from '../data/payCycle'
 import { observeBudgets } from '../data/budgets'
 import { observeGoals } from '../data/goals'
 import { observeSubscriptions } from '../data/subscriptions'
+import { observeLoans } from '../data/loans'
+import { observeAssets } from '../data/assets'
 import { recurringCard } from '../services/RecurringView'
 import { suggestionsFrom } from '../services/MoneyView'
 import { observePassRecords, observePassLegs, fetchPassSummaries } from '../data/pass'
 import { dueSoon } from '../services/PassThrough'
 import { dueLines } from '../services/PassView'
 import RecordPage from '../components/pass/RecordPage'
+import VoyageScene from '../components/voyage/VoyageScene'
+import VoyageSheet from '../components/voyage/VoyageSheet'
+import VoyageSetup from '../components/voyage/VoyageSetup'
+import RescueSheet from '../components/voyage/RescueSheet'
+import useVoyageStage from '../components/voyage/useVoyageStage'
 import { observeLiveTransactions } from '../data/transactions'
 import { toPlain } from '../data/util'
 import { categoryInfo, categoryLabel } from '../constants/categories'
@@ -68,11 +74,15 @@ const useNow = (navigation) => {
   return now
 }
 
-const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, passLegs, accounts, cards }) => {
+/**
+ * Today is the voyage: the animated scene fills the screen (the approved scene, see docs/redesign/VOYAGE_SCENE.md)
+ * and everything else lives in a sheet that pulls up from the bottom. The number and its line are always visible;
+ * the rest of what Today always had (prompts, payments to sort, today's spends, reports) is in the sheet.
+ */
+const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, passLegs, accounts, cards, loans, assets }) => {
   const styles = useStyles()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
   const clock = useNow(navigation)
   const [sorting, setSorting] = useState(false)
   const [explaining, setExplaining] = useState(false)
@@ -92,8 +102,13 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
   const dismissNotif = () => { const at = Date.now(); setNotifLater(at); updateSettings({ notificationNudgeDismissedAt: at }) }
   const [requestDelete, undoBar] = useDeleteWithUndo()
   const { bumpPrefs, pendingSalary, clearPendingSalary } = useApp()
+  // N23: the voyage set-up is offered once; "Later" puts it away (Settings > Money keeps it).
+  const [voyageSetup, setVoyageSetup] = useState(false)
+  const [voyageLater, setVoyageLater] = useState(() => !!peekSettings().voyageSetupDismissed)
+  const dismissVoyage = () => { setVoyageLater(true); updateSettings({ voyageSetupDismissed: true }) }
+  const [expanded, setExpanded] = useState(false)
 
-  const { plain, now, result, salarySource, payday, candidate, spends, waiting, recurring, hasAny } = useMemo(() => {
+  const { now, result, salarySource, payday, candidate, spends, waiting, recurring, hasAny } = useMemo(() => {
     // A payment saved since the last tick must not look like it is in the future.
     const at = latest(clock)
     const settings = peekSettings()
@@ -102,7 +117,6 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
     const subs = subscriptions.map(toPlain)
     const found = suggestionsFrom(plain, { existing: subs, dismissed: settings.dismissedSubscriptions, now: at })
     return {
-      plain,
       now: at,
       recurring: recurringCard({ subs, txs: plain, newCount: found.length, now: at }),
       result: safeToSpend({
@@ -133,58 +147,130 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
   const due = dueLines(dueSoon(passing, now))
   const notes = flagNotes(result)
 
-  // N18: coins play only while the pot can actually be seen.
+  // The voyage: the state is worked out from the same data; ceremonies and the rescue offer come from it.
+  const sceneRef = useRef(null)
+  const stage = useVoyageStage({ sceneRef, deps: [txs, budgets, goals, subscriptions, accounts, cards, loans, assets, clock] })
+  const voyage = stage.state
+  const gentle = peekSettings().voyageGentle !== false
+  const setupDone = !!peekSettings().voyageSetupDone
+
+  // The scene stops while it cannot be seen: another tab, a sheet or page on top of it.
   const focused = useIsFocused()
-  const covered = sorting || settingUp || showNotif || explaining || showHelp || !!selected || !!openRecord || !!pendingSalary
-  const pot = usePotMotion({ visible: focused && !covered, txs: plain, result, salarySource })
-  const potWidth = Math.min(250, width - 64)
+  const covered = sorting || settingUp || showNotif || explaining || showHelp || !!selected || !!openRecord || !!pendingSalary || voyageSetup || stage.rescue.open
 
   let sortTitle = 'Payments to sort'
   if (!waiting.duplicates) sortTitle = waiting.count === 1 ? 'Payment waiting for a name' : 'Payments waiting for a name'
   else if (!waiting.unnamed) sortTitle = waiting.count === 1 ? 'Possible double payment to check' : 'Possible double payments to check'
 
+  const holes = voyage ? voyage.holes : []
+  const patched = holes.length ? Math.round((holes.reduce((s, h) => s + h.patchProgress, 0) / holes.length) * 100) : 0
+
+  const peek = (
+    <View style={styles.peek}>
+      {result.available ? (
+        <>
+          <View style={styles.peekRow}>
+            <View>
+              <Text style={styles.big} accessibilityLabel={`${formatMoney(result.safeToday)} safe to spend today`}>{formatMoney(result.safeToday)}</Text>
+              <Text style={styles.caption}>safe to spend today</Text>
+            </View>
+            <Text style={styles.days}>{result.daysLeft} {result.daysLeft === 1 ? 'day' : 'days'} left</Text>
+          </View>
+          <Text style={styles.line}>{potLine(result)}</Text>
+          <TouchableOpacity style={styles.link} onPress={() => setExplaining(true)} accessibilityRole="button">
+            <Text style={styles.linkText}>How this is worked out</Text>
+          </TouchableOpacity>
+        </>
+      ) : (
+        <>
+          <View>
+            <Text style={styles.big}>{formatMoney(result.spent)}</Text>
+            <Text style={styles.caption}>spent this {periodNoun(result.period)}</Text>
+          </View>
+          <Text style={styles.line}>{budgetInvite(result, salarySource)}</Text>
+          <Button title="Set a budget" onPress={() => navigation.navigate('Money')} />
+        </>
+      )}
+
+      {voyage && voyage.rawSea === 'storm_warning' ? (
+        <View style={[styles.alertCard, { borderColor: `${colors.alert}66`, backgroundColor: `${colors.alert}14` }]}>
+          <Text style={styles.cardTitle}>{gentle ? 'Heads up' : 'Storm warning'}</Text>
+          <Text style={styles.line}>{gentle ? "90% of this period's budget is used." : "90% of this month's budget is used."}</Text>
+          <Button title="Adjust the budget" variant="secondary" onPress={() => navigation.navigate('Money')} />
+        </View>
+      ) : null}
+      {stage.rescue.offer ? (
+        <View style={[styles.alertCard, { borderColor: `${colors.alert}66`, backgroundColor: `${colors.alert}14` }]}>
+          <Text style={styles.cardTitle}>This period&apos;s budget is used up</Text>
+          <Text style={styles.line}>Nothing is lost. There are a few gentle ways to carry on.</Text>
+          <Button title="Choose how to carry on" variant="secondary" onPress={() => stage.rescue.setOpen(true)} />
+        </View>
+      ) : null}
+
+      <View style={styles.chips}>
+        {holes.length > 0 ? (
+          <View style={[styles.chip, { backgroundColor: `${colors.good}22` }]}>
+            <Text style={[styles.chipText, { color: colors.good }]}>{holes.length} {holes.length === 1 ? 'loan' : 'loans'} · {patched}% patched</Text>
+          </View>
+        ) : voyage ? (
+          <View style={[styles.chip, { backgroundColor: `${colors.good}22` }]}><Text style={[styles.chipText, { color: colors.good }]}>No loans. Smooth sailing</Text></View>
+        ) : null}
+        {waiting.count > 0 ? (
+          <TouchableOpacity style={[styles.chip, { backgroundColor: colors.gold }]} onPress={() => setSorting(true)} accessibilityRole="button"
+            accessibilityLabel={`${waiting.count} ${sortTitle}. Sort them.`}>
+            <Text style={[styles.chipText, { color: colors.onGold }]}>{waiting.count} to sort</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    </View>
+  )
+
   return (
     <View style={styles.screen}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        <HeroHeader title={longDay(now)} right={
-          <TouchableOpacity style={styles.heroButton} onPress={() => navigation.navigate('Settings')} accessibilityRole="button" accessibilityLabel="Settings">
-            <Ionicons name="settings-outline" size={22} color={colors.onHero} />
-          </TouchableOpacity>
-        }>
-          {result.available ? (
-            <>
-              {/* Tapping skips the coins. The amount and its spoken label are always the live ones. */}
-              <Pressable style={styles.potTouch} onPress={pot.skip} disabled={!pot.playing} accessible={false}>
-                <Pot width={potWidth} level={pot.level} value={formatMoney(result.safeToday)} caption="safe to spend today"
-                  motion={pot.playing} twinkle={focused && !covered}
-                  accessibilityLabel={`Money pot. ${formatMoney(result.safeToday)} safe to spend today. ${potShare(result)}.`} />
-                {pot.playing ? (
-                  <PotCoins key={pot.playing.key} kind={pot.playing.kind} count={pot.playing.coins} label={pot.playing.label} width={potWidth} />
-                ) : null}
-              </Pressable>
-              <Text style={styles.heroText}>{potLine(result)}</Text>
-              <Text style={styles.heroShare}>{potShare(result)}</Text>
-              <TouchableOpacity style={styles.heroLink} onPress={() => setExplaining(true)} accessibilityRole="button">
-                <Text style={styles.heroLinkText}>How this is worked out</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <View style={styles.invite}>
-              {/* The pot is always there. With no budget or salary it is empty and shows what was spent. */}
-              <View style={styles.potTouch}>
-                <Pot width={potWidth} level={0} value={formatMoney(result.spent)} caption={`spent this ${periodNoun(result.period)}`}
-                  accessibilityLabel={`Empty money pot. ${formatMoney(result.spent)} spent this ${periodNoun(result.period)}.`} />
-              </View>
-              <Text style={styles.heroText}>{budgetInvite(result, salarySource)}</Text>
-              <TouchableOpacity style={styles.inviteButton} onPress={() => navigation.navigate('Money')} accessibilityRole="button">
-                <Text style={styles.inviteButtonText}>Set a budget</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {notes.map(n => <Text key={n} style={styles.heroNote}>{n}</Text>)}
-        </HeroHeader>
+      {focused ? <StatusBar style="light" /> : null}
+      {voyage ? (
+        <VoyageScene ref={sceneRef} state={voyage} config={stage.config} paused={!focused || covered}
+          onDone={stage.onSceneDone} style={StyleSheet.absoluteFill} />
+      ) : null}
 
+      <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
+        <View style={styles.topRow} pointerEvents="box-none">
+          <View style={styles.topLeft} pointerEvents="none">
+            <Text style={styles.date}>{longDay(now)}</Text>
+            {voyage ? <View style={styles.pill}><Text style={styles.pillText}>{voyage.tierName} · tier {voyage.tier} of 10</Text></View> : null}
+            {stage.salvage ? <View style={styles.pill}><Text style={styles.pillText}>Salvage days: a gentle restart</Text></View> : null}
+          </View>
+          <TouchableOpacity style={styles.gear} onPress={() => navigation.navigate('Settings')} accessibilityRole="button" accessibilityLabel="Settings">
+            <Ionicons name="settings-outline" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
+        {stage.banner ? (
+          <View style={styles.banner} accessibilityLiveRegion="polite">
+            <View style={styles.bannerText}>
+              <Text style={styles.bannerTitle}>{stage.banner.title}</Text>
+              <Text style={styles.bannerBody}>{stage.banner.body}</Text>
+            </View>
+            <TouchableOpacity onPress={stage.dismissBanner} accessibilityRole="button" accessibilityLabel="Close message" style={styles.bannerClose}>
+              <Ionicons name="close" size={20} color={colors.ink} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+      </View>
+
+      <VoyageSheet peek={peek} expanded={expanded} onExpandedChange={setExpanded}>
         <View style={styles.body}>
+          {notes.map(n => <Text key={n} style={styles.muted}>{n}</Text>)}
+          {!setupDone && !voyageLater ? (
+            <View style={styles.prompt}>
+              <Text style={styles.promptTitle}>Set up your voyage</Text>
+              <Text style={styles.promptText}>Tell Outspend about your budget, loans and savings, and your boat grows as your money does. It takes a few minutes and stays on this phone.</Text>
+              <View style={styles.promptButtons}>
+                <Button title="Set up" onPress={() => setVoyageSetup(true)} style={styles.flex} />
+                <Button title="Later" variant="ghost" onPress={dismissVoyage} />
+              </View>
+            </View>
+          ) : null}
+
           {askForAccounts ? (
             <View style={styles.prompt}>
               <Text style={styles.promptTitle}>Set up your banks and cards first</Text>
@@ -247,6 +333,18 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
 
           {payday ? <ListRow icon="calendar-outline" title={payday} /> : null}
 
+          {holes.length > 0 ? (
+            <View>
+              <Text style={styles.section} accessibilityRole="header">Loans Mistri is patching</Text>
+              {holes.map(h => (
+                <ListRow key={h.id} icon="construct-outline" title={h.lender || 'Loan'}
+                  subtitle={`${Math.round(h.patchProgress * 100)}% paid${h.emi > 0 ? ` · EMI ${formatMoney(h.emi)}` : ''}${h.estimated ? ' · estimated' : ''}`}
+                  onPress={() => navigation.navigate('Money')} />
+              ))}
+              {voyage && voyage.hiddenHoles > 0 ? <Text style={styles.muted}>And {voyage.hiddenHoles} more in Money.</Text> : null}
+            </View>
+          ) : null}
+
           {recurring ? (
             <TouchableOpacity style={styles.prompt} onPress={() => navigation.navigate('Money')} accessibilityRole="button"
               accessibilityLabel={`${recurring.title}. ${recurring.detail} Open Money.`}>
@@ -292,15 +390,16 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
             trailing={<Ionicons name="chevron-forward-outline" size={20} color={colors.mute} />}
             onPress={() => navigation.navigate('Analytics', { charts: true })} />
         </View>
-      </ScrollView>
-
-      {/* Keeps the status bar on the hero color once the hero scrolls away. */}
-      <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
+      </VoyageSheet>
 
       {settingUp ? <AccountSetup onClose={() => setSettingUp(false)} /> : null}
+      {voyageSetup ? <VoyageSetup onClose={() => setVoyageSetup(false)} /> : null}
       {showNotif ? <NotificationAccessSheet enabled={notif.enabled} onClose={() => { setShowNotif(false); notif.refresh() }} /> : null}
 
       <Sort visible={sorting} onClose={() => setSorting(false)} txs={txs} />
+      {stage.rescue.open ? (
+        <RescueSheet visible options={stage.rescue.options} onPick={stage.rescue.pick} onClose={() => stage.rescue.setOpen(false)} />
+      ) : null}
       {result.available ? (
         <Sheet visible={explaining} onClose={() => setExplaining(false)} title="How this is worked out">
           {workingSteps(result).map(step => (
@@ -317,7 +416,7 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
               ))}
             </View>
           ))}
-          <Text style={styles.muted}>The numbers update as you spend. A new period starts the pot fresh.</Text>
+          <Text style={styles.muted}>The numbers update as you spend. A new period starts fresh.</Text>
         </Sheet>
       ) : null}
 
@@ -332,21 +431,36 @@ const Today = ({ navigation, txs, budgets, goals, subscriptions, passRecords, pa
 }
 
 const useStyles = makeStyles(({ colors, spacing, radius, type }) => ({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1, backgroundColor: '#121129' },
   flex: { flex: 1 },
-  scroll: { paddingBottom: spacing.xxl },
-  statusStrip: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.hero },
-  heroButton: { width: 48, height: 48, borderRadius: radius.xl, backgroundColor: `${colors.onHero}24`, alignItems: 'center', justifyContent: 'center' },
-  heroText: { ...type.body, color: colors.onHero, textAlign: 'center' },
-  potTouch: { alignSelf: 'center', zIndex: 1 },
-  heroShare: { ...type.bodyBold, color: colors.gold, textAlign: 'center' },
-  heroNote: { ...type.caption, color: colors.onHero, textAlign: 'center' },
-  heroLink: { minHeight: 48, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
-  heroLinkText: { ...type.bodyBold, color: colors.onHero, textDecorationLine: 'underline' },
-  invite: { alignItems: 'stretch', gap: spacing.sm, paddingTop: spacing.lg },
-  inviteButton: { minHeight: 48, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: spacing.xxl, borderRadius: radius.xl, backgroundColor: colors.gold, marginTop: spacing.sm },
-  inviteButtonText: { ...type.bodyLargeBold, color: colors.onGold },
-  body: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.lg },
+  // The date, the boat's name and any message float over the scene, in light text.
+  top: { position: 'absolute', left: spacing.xl, right: spacing.xl, gap: spacing.sm },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  topLeft: { gap: spacing.xs, flexShrink: 1 },
+  date: { ...type.bodyLargeBold, color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
+  pill: { alignSelf: 'flex-start', backgroundColor: 'rgba(23,22,59,0.38)', borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  pillText: { ...type.bodyBold, color: '#FFFFFF' },
+  gear: { width: 48, height: 48, borderRadius: radius.xl, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  banner: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
+  bannerText: { flex: 1 },
+  bannerTitle: { ...type.bodyBold, color: colors.ink },
+  bannerBody: { ...type.body, color: colors.mute },
+  bannerClose: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  // What shows when the sheet is down: the number, one line, the chips.
+  peek: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.sm },
+  peekRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  big: { ...type.display, color: colors.ink, fontVariant: ['tabular-nums'] },
+  caption: { ...type.body, color: colors.mute },
+  days: { ...type.bodyBold, color: colors.mute },
+  line: { ...type.body, color: colors.mute },
+  link: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
+  linkText: { ...type.bodyBold, color: colors.primary, textDecorationLine: 'underline' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: { borderRadius: radius.lg, paddingHorizontal: spacing.md, minHeight: 40, justifyContent: 'center' },
+  chipText: { ...type.bodyBold },
+  alertCard: { borderRadius: radius.lg, borderWidth: 1, padding: spacing.md, gap: spacing.xs },
+  cardTitle: { ...type.bodyBold, color: colors.ink },
+  body: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, gap: spacing.lg },
   waiting: { minHeight: 64, borderRadius: radius.lg, backgroundColor: colors.gold, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   badge: { minWidth: 40, minHeight: 40, borderRadius: radius.lg, backgroundColor: colors.onGold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs },
   badgeText: { ...type.title, color: colors.gold },
@@ -379,6 +493,8 @@ const enhance = withObservables([], () => ({
   budgets: observeBudgets(),
   goals: observeGoals(),
   subscriptions: observeSubscriptions(),
+  loans: observeLoans(),
+  assets: observeAssets(),
   passRecords: observePassRecords(),
   passLegs: observePassLegs(),
 }))

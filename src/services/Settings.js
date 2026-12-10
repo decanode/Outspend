@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS = {
   voyageIncome: null, // N23: monthly take-home the user typed, used when no salary has been seen
   voyageSummary: null, // N23: what the last voyage looked like (period, open loans, real sea), so the next one can tell what changed. Not backed up.
   voyageSetupDone: false, // N23: the five set-up steps were finished or skipped
+  voyageSetupDismissed: false, // N23: "Later" on the Today card. Not backed up.
   voyageStormNotified: null, // N23: period key of the last storm warning notification. Not backed up.
   voyageRescueSeen: null, // N23: period key whose rescue sheet was dismissed with "keep going". Not backed up.
   accountSetupDismissed: false, // N21: "Later" on the Today card. Not backed up.
