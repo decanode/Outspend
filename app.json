@@ -2,7 +2,7 @@
   "expo": {
     "name": "Outspend",
     "slug": "outspend",
-    "version": "1.6.1",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.decanode.outspend",
-      "versionCode": 11,
+      "versionCode": 12,
       "permissions": [
         "android.permission.READ_SMS",
         "android.permission.RECEIVE_SMS",
