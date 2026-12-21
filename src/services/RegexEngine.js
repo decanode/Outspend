@@ -25,6 +25,9 @@ const BASE = {
 const REJECTS = [
   { reason: 'otp', re: /\b(?:otp|one[- ]time password|verification code|passcode)\b/i },
   { reason: 'otp', re: /\bdo not share\b/i },
+  // The bank telling the SENDER that the other side received a transfer ("NEFT ... credited to the beneficiary account").
+  // The money is not coming to this phone's owner, and the payment itself is already in the "paid" or "debited" message.
+  { reason: 'confirmation', re: /\b(?:credited\s+to\s+(?:the\s+|your\s+)?(?:beneficiary|payee)|(?:beneficiary|payee)(?:'s)?\s+(?:a\/c|ac|acct|account)\s+(?:has\s+been\s+|is\s+|was\s+)?credited)\b/i },
   { reason: 'promo', re: /\b(?:offer|congratulations|pre-?approved|apply now|lowest interest|click here|kyc|upgrade your|limited period|t&c apply|tc apply)\b/i },
   { reason: 'failed', re: /\b(?:failed|declined|unsuccessful|not processed|could not be processed|insufficient)\b/i },
   { reason: 'reminder', re: /\b(?:will be debited|has requested|requested money|collect request|statement for|e-?statement|reminder)\b/i },
@@ -119,10 +122,21 @@ const titleCase = (s) =>
     ? s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase())
     : s
 
+// Things that follow "on" or "to" in a bank text but are not a payee: a date ("on December 21", "on 21st Dec"), a time,
+// a payment mode, or the boilerplate "To dispute, call ...". A wrong payee also stops two copies of one payment from
+// being recognised as the same.
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+const NOT_A_PAYEE = new RegExp(
+  `^(?:${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}\\.?|${MONTH}\\.?\\s+\\d{4})\\b` +
+  '|^(?:dispute|disputes|hours?|hrs?|today|yesterday|date|time|neft|imps|rtgs|upi|net\\s?banking|mobile\\s?banking|internet\\s?banking)$' +
+  '|^\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}$|^\\d{1,2}[:.]\\d{2}',
+  'i',
+)
+
 const cleanMerchant = (raw, c) => {
   let m = raw.replace(/^vpa\s+/i, '').replace(/\s+/g, ' ').trim().replace(/[-_/:*]+$/, '').trim()
   if (!m || m.length < 2 || /^\d+$/.test(m)) return null
-  if (OWN_ACCOUNT.test(m) || c.currencyStart.test(m)) return null
+  if (OWN_ACCOUNT.test(m) || c.currencyStart.test(m) || NOT_A_PAYEE.test(m)) return null
   return titleCase(m)
 }
 

@@ -53,7 +53,7 @@ export const planIngest = (messages, ctx) => {
     const analysis = analyzeSms(msg.sender, msg.body, msg.timestamp, undefined, { shared: !!msg.shared, notification: !!msg.notification, merchantHint: msg.merchantHint || null })
     if (!analysis.tx) {
       skipped++
-      if (analysis.amount && analysis.reject !== 'otp' && analysis.reject !== 'not_bank_sender') {
+      if (analysis.amount && analysis.reject !== 'otp' && analysis.reject !== 'confirmation' && analysis.reject !== 'not_bank_sender') {
         skippedDetails.push({
           id: msg.shared ? smsExternalId('SHARED', 0, msg.body) : smsExternalId(msg.notification ? `notification:${msg.sender}` : msg.sender, msg.timestamp, msg.body),
           sender: msg.sender,
