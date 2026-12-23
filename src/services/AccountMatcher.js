@@ -72,7 +72,7 @@ const senderCode = (sender) => String(sender || '').replace(/^[A-Za-z]{2}-/, '')
 // A payment address (name@bank) names the other side's bank, not yours.
 const withoutAddresses = (text) => String(text || '').replace(/\S+@\S+/g, ' ')
 
-const MENTION = /(?<![a-z])(credit\s*card|debit\s*card|card|a\/c|acct|account|ac)(?![a-z])\.?\s*(?:(?:no|number|num)(?![a-z])\.?\s*)?(?:(?:ending|ends)(?:\s+(?:with|in))?\s*)?[:#-]?\s*(?:(?:no)(?![a-z])\.?\s*)?(?:[x*•.]+[\s-]*)?(\d{3,18})(?![\d,]|\.\d)/gi
+const MENTION = /(?<![a-z])(credit\s*card|debit\s*card|card|a\/c|acct|account|acc|ac)(?![a-z])\.?\s*(?:(?:no|number|num)(?![a-z])\.?\s*)?(?:(?:ending|ends)(?:\s+(?:with|in))?\s*)?[:#-]?\s*(?:(?:no)(?![a-z])\.?\s*)?(?:[x*•.]+[\s-]*)?(\d{3,18})(?![\d,]|\.\d)/gi
 const BARE_MASK = /(?<![a-z])(?:from|in|to)\s+(?:[x*•]{2,})(\d{3,6})(?!\d)/gi
 
 const kindOfWord = (word) => {

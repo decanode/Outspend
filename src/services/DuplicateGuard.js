@@ -8,6 +8,18 @@ export const SAME_REF_WINDOW_MS = 120 * MINUTE
 export const REDELIVERY_WINDOW_MS = 2 * MINUTE
 export const SUSPECT_WINDOW_MS = 10 * MINUTE
 const CROSS_SENDER_WINDOW_MS = 3 * MINUTE
+// A bank transfer (NEFT, IMPS, RTGS) is often told twice: by the payment service ("You have paid Rs 3640 using InstaBIZ through NEFT")
+// and by the bank's own debit alert ("Acc XX042 debited Rs. 3,640.00 ... NEFT"). The two carry different references,
+// or only one has any, so the references cannot match them.
+export const TRANSFER_WINDOW_MS = 10 * MINUTE
+const TRANSFER_MODES = new Set(['NEFT', 'IMPS', 'RTGS'])
+const TAIL = /(?:a\/c|\bacc?t?\b|\baccount\b)[^0-9]{0,18}?(\d{3,4})\b/i
+
+/** The last digits of the account a message names (3 or 4): from the stored ending, else from the text. */
+const accountTail = (t) => {
+  const digits = t.last4 || ((t.raw_text || '').match(TAIL) || [])[1] || ''
+  return digits.length >= 3 ? digits.slice(-3) : ''
+}
 
 const SMS_SOURCES = ['SMS', 'VERIFIED_SMS', 'NOTIFICATION', 'VERIFIED_NOTIFICATION']
 // One payment may be told by a bank text and by an app notification a moment apart.
@@ -58,6 +70,13 @@ export const compareMessages = (a, b) => {
   const refsB = extractRefs(b.raw_text)
   const sameSender = !!a.sms_sender && a.sms_sender === b.sms_sender
   if (refsA.some(r => refsB.includes(r))) return { level: last4Clash ? 'SUSPECT' : 'SAME', reason: 'REF' }
+
+  // Two debit texts for one bank transfer: same amount, same rail, same account ending, a few minutes apart.
+  if (a.type === 'DEBIT' && TRANSFER_MODES.has(a.payment_mode) && a.payment_mode === b.payment_mode && gap <= TRANSFER_WINDOW_MS && !last4Clash) {
+    const x = accountTail(a), y = accountTail(b)
+    const bothHaveRefs = refsA.length > 0 && refsB.length > 0 // two different references: two transfers
+    if (x && x === y && !bothHaveRefs) return { level: 'SAME', reason: 'TRANSFER' }
+  }
 
   const paths = [a.captured_via, b.captured_via]
   if (sameSender && a.raw_text === b.raw_text && gap <= REDELIVERY_WINDOW_MS && paths.includes('LIVE') && paths.includes('INBOX')) {

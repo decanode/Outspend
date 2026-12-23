@@ -93,7 +93,7 @@ export const planIngest = (messages, ctx) => {
     const foreign = parsed.currency && parsed.currency !== homeCurrency() ? parsed.currency : null
     const found = findDoubleMessage({
       amount: parsed.amount, type: parsed.type, timestamp: parsed.timestamp, currency: foreign,
-      merchant: cat.merchant, last4: parsed.last4, raw_text: parsed.raw_text, sms_sender: sender, captured_via: via, source: parsed.source,
+      merchant: cat.merchant, last4: parsed.last4, raw_text: parsed.raw_text, sms_sender: sender, captured_via: via, source: parsed.source, payment_mode: parsed.payment_mode,
     }, existing)
     const repeat = found || (pasted ? { level: 'SUSPECT', reason: 'CLOSE', target: pasted } : null)
 
